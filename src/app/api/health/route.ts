@@ -5,9 +5,9 @@ export const runtime = "nodejs";
 export async function GET(): Promise<NextResponse> {
   const apiKey = (process.env.GEMINI_API_KEY ?? "").replace(/[\r\n]+/g, "").trim();
   const model =
-    (process.env.GEMINI_MODEL || "gemini-2.5-flash")
+    (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite")
       .replace(/[\r\n]+/g, "")
-      .trim() || "gemini-2.5-flash";
+      .trim() || "gemini-3.5-flash-lite";
   const geminiConfigured = Boolean(
     apiKey && apiKey.length > 0 && apiKey !== "your_gemini_api_key_here"
   );

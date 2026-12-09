@@ -127,7 +127,7 @@ describe("runLifeBridgePipeline", () => {
         textInput: "Mom dizzy, sugar 54 mg/dL, slurring speech.",
         scenarioHint: "MEDICAL",
       },
-      { client: mockClient, model: "gemini-2.5-flash" }
+      { client: mockClient, model: "gemini-3.5-flash-lite" }
     );
 
     expect(generateContent).toHaveBeenCalledTimes(2);
@@ -137,12 +137,14 @@ describe("runLifeBridgePipeline", () => {
     };
     expect(stage1Call.config?.responseMimeType).toBe("application/json");
     expect(stage1Call.config?.responseSchema).toBeDefined();
+    expect(stage1Call.config?.maxOutputTokens).toBe(1500);
     expect(stage1Call.config?.tools).toBeUndefined();
 
     const stage2Call = generateContent.mock.calls[1]?.[0] as {
       config?: Record<string, unknown>;
     };
     expect(stage2Call.config?.tools).toEqual([{ googleSearch: {} }]);
+    expect(stage2Call.config?.maxOutputTokens).toBe(800);
     expect(stage2Call.config?.responseMimeType).toBeUndefined();
     expect(stage2Call.config?.responseSchema).toBeUndefined();
 
@@ -247,7 +249,9 @@ describe("runLifeBridgePipeline", () => {
   });
 
   it("sanitizes CRLF and whitespace from env vars and falls back when Stage 1 returns HTTP 400 INVALID_ARGUMENT", async () => {
-    expect(sanitizeEnvVar("  gemini-2.5-flash\r\n ")).toBe("gemini-2.5-flash");
+    expect(sanitizeEnvVar("  gemini-3.5-flash-lite\r\n ")).toBe(
+      "gemini-3.5-flash-lite"
+    );
     expect(() => createGeminiClient("  \r\n  ")).toThrowError(
       expect.objectContaining({ reason: "MISSING_API_KEY" })
     );
@@ -266,7 +270,7 @@ describe("runLifeBridgePipeline", () => {
       { textInput: "Mom dizzy", scenarioHint: "MEDICAL" },
       {
         client: { models: { generateContent } },
-        model: " gemini-2.5-flash\r\n",
+        model: " gemini-3.5-flash-lite\r\n",
       }
     );
 
@@ -279,7 +283,7 @@ describe("runLifeBridgePipeline", () => {
       model: string;
       config?: Record<string, unknown>;
     };
-    expect(firstCall.model).toBe("gemini-2.5-flash");
+    expect(firstCall.model).toBe("gemini-3.5-flash-lite");
     expect(firstCall.config?.responseSchema).toBeDefined();
     expect(fallbackCall.config?.responseMimeType).toBe("application/json");
     expect(fallbackCall.config?.responseSchema).toBeUndefined();
@@ -318,5 +322,26 @@ describe("runLifeBridgePipeline", () => {
         thrown.reason === "PERMISSION_DENIED"
       );
     });
+  });
+
+  it("falls back to NEEDS_HUMAN_REVIEW without throwing when Stage 2 times out", async () => {
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: JSON.stringify(VALID_STAGE1_JSON) })
+      .mockImplementationOnce(() => new Promise(() => {}));
+
+    const result = await runLifeBridgePipeline(
+      { textInput: "Mom dizzy, sugar 54 mg/dL.", scenarioHint: "MEDICAL" },
+      {
+        client: { models: { generateContent } },
+        stage2TimeoutMs: 25,
+      }
+    );
+
+    expect(result.headline).toBe(VALID_STAGE1_JSON.headline);
+    expect(result.verification.status).toBe("NEEDS_HUMAN_REVIEW");
+    expect(result.verification.safetyFlags).toContain(
+      "Automated search verification timed out; verify critical steps with a human responder before acting."
+    );
   });
 });

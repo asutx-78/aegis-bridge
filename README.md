@@ -2,14 +2,14 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:070B12,50:0F2942,100:00E5A0&height=200&section=header&text=AegisBridge&fontSize=64&fontColor=E2F8FF&animation=fadeIn&fontAlignY=38&desc=From%20Chaos%20to%20Verified%20Action%20%E2%80%A2%20The%20Gemini%20Life%20Bridge&descAlignY=62&descSize=17" alt="AegisBridge Hero Banner" width="100%" />
 
-<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=18&pause=1400&color=22D3EE&center=true&vCenter=true&width=720&lines=Multimodal+Chaos+%E2%86%92+Search-Verified+Life-Saving+Action;Powered+by+Gemini+2.5+Flash+%2B+Google+Search+Grounding;Zero-Trust+Security+%E2%80%A2+WCAG+2.1+AA+%E2%80%A2+Real-Time+Command+HUD" alt="AegisBridge Animated Tagline" />
+<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=18&pause=1400&color=22D3EE&center=true&vCenter=true&width=720&lines=Multimodal+Chaos+%E2%86%92+Search-Verified+Life-Saving+Action;Powered+by+Gemini+3.5+Flash-Lite+%2B+Google+Search+Grounding;Zero-Trust+Security+%E2%80%A2+WCAG+2.1+AA+%E2%80%A2+Real-Time+Command+HUD" alt="AegisBridge Animated Tagline" />
 
 <br />
 
 [![Live App](https://img.shields.io/badge/LIVE_APP-VERCEL_HUD-00E5A0?style=for-the-badge&logo=vercel&logoColor=070B12)](https://aegis-bridge-six.vercel.app)
 [![Next.js 15](https://img.shields.io/badge/NEXT.JS-15.5-0F172A?style=for-the-badge&logo=nextdotjs&logoColor=FFFFFF)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TYPESCRIPT-STRICT-0284C7?style=for-the-badge&logo=typescript&logoColor=FFFFFF)](https://www.typescriptlang.org/)
-[![Gemini 2.5 Flash](https://img.shields.io/badge/GEMINI-2.5_FLASH-4F46E5?style=for-the-badge&logo=googlegemini&logoColor=FFFFFF)](https://ai.google.dev/)
+[![Gemini 3.5 Flash-Lite](https://img.shields.io/badge/GEMINI-3.5_FLASH--LITE-4F46E5?style=for-the-badge&logo=googlegemini&logoColor=FFFFFF)](https://ai.google.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/TAILWIND-3.4-0EA5E9?style=for-the-badge&logo=tailwindcss&logoColor=FFFFFF)](https://tailwindcss.com/)
 [![Vitest Coverage](https://img.shields.io/badge/COVERAGE-89.08%25_(34%2F34)-10B981?style=for-the-badge&logo=vitest&logoColor=FFFFFF)](tests/)
 [![WCAG 2.1 AA](https://img.shields.io/badge/WCAG_2.1-AA%2B_COMPLIANT-8B5CF6?style=for-the-badge&logo=w3c&logoColor=FFFFFF)](src/app/globals.css)
@@ -35,8 +35,8 @@ In high-stress medical, disaster, civic, and caregiving emergencies, critical fa
 %%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#0F2942', 'primaryTextColor': '#E2F8FF', 'primaryBorderColor': '#22D3EE', 'lineColor': '#00E5A0', 'secondaryColor': '#070B12', 'tertiaryColor': '#1E293B' }}}%%
 flowchart LR
   A["📱 Messy Multimodal Input<br/>Text • Voice • Photo • Weather"] --> B["🛡️ Security & Hardening Gate<br/>Magic Bytes • 64 KB Cap • Rate Limit"]
-  B --> C["🧠 Gemini 2.5 Flash — Stage 1<br/>Structured JSON Schema Extraction"]
-  C --> D["🔎 Gemini 2.5 Flash — Stage 2<br/>Google Search Grounding Audit"]
+  B --> C["🧠 Gemini 3.5 Flash-Lite — Stage 1<br/>Structured JSON Schema Extraction"]
+  C --> D["🔎 Gemini 3.5 Flash-Lite — Stage 2<br/>Google Search Grounding Audit"]
   D -->|"Verified / Cautions"| E["🎯 Tactical Command HUD<br/>Checklist • Citations • Dispatch Brief"]
   D -->|"Contradiction / Error"| F["⚠️ Fail-Safe Gate<br/>NEEDS_HUMAN_REVIEW"]
 ```
@@ -105,7 +105,7 @@ npm run build
 
 ### Vercel (Primary)
 1. Import the `main` branch into Vercel.
-2. Set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-2.5-flash` in Environment Variables.
+2. Set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite` in Environment Variables.
 3. Deploy — `next.config.ts` uses Vercel's native adapter when `VERCEL` is set, and `/api/analyze` exports `maxDuration = 60`.
 
 ### Portable Container / Cloud Run (`Dockerfile`)

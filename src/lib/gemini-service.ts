@@ -82,10 +82,12 @@ export interface PipelineOptions {
   client?: GeminiClientLike;
   model?: string;
   timeoutMs?: number;
+  stage2TimeoutMs?: number;
 }
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
-const DEFAULT_TIMEOUT_MS = 28_000;
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+const STAGE1_TIMEOUT_MS = 20_000;
+const STAGE2_TIMEOUT_MS = 15_000;
 
 export function sanitizeEnvVar(value: string | undefined): string {
   return (value ?? "").replace(/[\r\n]+/g, "").trim();
@@ -318,32 +320,37 @@ function isTransientError(error: unknown): boolean {
   );
 }
 
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  label: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new AiServiceError(`${label} timed out after ${ms}ms.`, 504));
+        }, ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function withTimeoutAndRetry<T>(
   operation: () => Promise<T>,
-  timeoutMs: number
+  timeoutMs: number,
+  label: string
 ): Promise<T> {
-  const runWithTimeout = async (): Promise<T> => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        operation(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            reject(new AiServiceError("AI service request timed out.", 504));
-          }, timeoutMs);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  };
-
   try {
-    return await runWithTimeout();
+    return await withTimeout(operation(), timeoutMs, label);
   } catch (err) {
     if (isTransientError(err)) {
       await new Promise((resolve) => setTimeout(resolve, 600));
-      return await runWithTimeout();
+      return await withTimeout(operation(), timeoutMs, label);
     }
     throw err;
   }
@@ -417,14 +424,19 @@ function buildDetectedInputs(input: PipelineInput): string[] {
   return detected.length > 0 ? detected : ["Raw Text"];
 }
 
-function buildFallbackVerification(reason: string): VerificationResult {
+function buildFallbackVerification(
+  reason: string,
+  timedOut = false
+): VerificationResult {
   return {
     status: "NEEDS_HUMAN_REVIEW",
     confidenceScore: 35,
     verificationSummary: `Independent verification could not be completed automatically (${reason}). Manual human review is required before acting.`,
     claimChecks: [],
     safetyFlags: [
-      "Automated Stage 2 verification did not complete cleanly; verify all doses, hazards, and instructions with a qualified professional.",
+      timedOut
+        ? "Automated search verification timed out; verify critical steps with a human responder before acting."
+        : "Automated Stage 2 verification did not complete cleanly; verify all doses, hazards, and instructions with a qualified professional.",
     ],
     groundedSources: [],
     safetyDisclaimer:
@@ -442,7 +454,8 @@ export async function runLifeBridgePipeline(
   const client = options.client ?? createGeminiClient();
   const model =
     sanitizeEnvVar(options.model ?? process.env.GEMINI_MODEL) || DEFAULT_MODEL;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const stage1TimeoutMs = options.timeoutMs ?? STAGE1_TIMEOUT_MS;
+  const stage2TimeoutMs = options.stage2TimeoutMs ?? STAGE2_TIMEOUT_MS;
 
   const detectedInputs = buildDetectedInputs(input);
 
@@ -494,10 +507,12 @@ export async function runLifeBridgePipeline(
               systemInstruction: STAGE1_SYSTEM_PROMPT,
               responseMimeType: "application/json",
               responseSchema: STAGE1_RESPONSE_SCHEMA,
+              maxOutputTokens: 1500,
               temperature: 0.2,
             },
           }),
-        timeoutMs
+        stage1TimeoutMs,
+        "Gemini Stage 1 extraction"
       );
     } catch (firstErr) {
       if (!isBadRequestError(firstErr)) {
@@ -512,10 +527,12 @@ export async function runLifeBridgePipeline(
             config: {
               systemInstruction: STAGE1_SYSTEM_PROMPT,
               responseMimeType: "application/json",
+              maxOutputTokens: 1500,
               temperature: 0.2,
             },
           }),
-        timeoutMs
+        stage1TimeoutMs,
+        "Gemini Stage 1 fallback"
       );
     }
 
@@ -567,10 +584,12 @@ export async function runLifeBridgePipeline(
           config: {
             systemInstruction: STAGE2_SYSTEM_PROMPT,
             tools: [{ googleSearch: {} }],
+            maxOutputTokens: 800,
             temperature: 0.1,
           },
         }),
-      timeoutMs
+      stage2TimeoutMs,
+      "Gemini Stage 2 verification"
     );
 
     if (!stage2Response.text) {
@@ -603,8 +622,13 @@ export async function runLifeBridgePipeline(
         };
       }
     }
-  } catch {
-    verification = buildFallbackVerification("verification service unavailable");
+  } catch (err) {
+    const isTimeout =
+      err instanceof AiServiceError && err.statusCode === 504;
+    verification = buildFallbackVerification(
+      isTimeout ? "verification timed out" : "verification service unavailable",
+      isTimeout
+    );
   }
 
   const output: LifeBridgeOutput = {

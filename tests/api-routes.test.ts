@@ -86,7 +86,7 @@ describe("API routes", () => {
     };
     expect(body.status).toBe("ok");
     expect(body.service).toBe("aegis-bridge");
-    expect(body.model).toBe("gemini-2.5-flash");
+    expect(body.model).toBe("gemini-3.5-flash-lite");
     expect(typeof body.geminiConfigured).toBe("boolean");
   });
 

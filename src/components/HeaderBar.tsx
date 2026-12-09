@@ -77,7 +77,7 @@ export function HeaderBar() {
           {/* Two-Stage Verification Badge */}
           <div className="hidden items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 md:inline-flex">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Gemini 2.5 Flash + Search Grounding</span>
+            <span>Gemini 3.5 Flash-Lite + Search Grounding</span>
           </div>
 
           {/* Live API Health Pill */}
