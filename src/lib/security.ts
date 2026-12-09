@@ -1,19 +1,14 @@
-export const MAX_UPLOAD_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB
+import {
+  ALLOWED_MEDIA_MIME_TYPES,
+  PAYLOAD_LIMITS,
+  RATE_LIMIT_DEFAULTS,
+  type AllowedMediaMimeType,
+} from "./constants";
 
-export const ALLOWED_MEDIA_MIME_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "audio/webm",
-  "audio/mpeg",
-  "audio/mp3",
-  "audio/wav",
-  "audio/ogg",
-  "audio/mp4",
-] as const;
+export const MAX_UPLOAD_SIZE_BYTES = PAYLOAD_LIMITS.MAX_UPLOAD_BYTES;
+export { ALLOWED_MEDIA_MIME_TYPES, type AllowedMediaMimeType };
 
-export type AllowedMediaMimeType = (typeof ALLOWED_MEDIA_MIME_TYPES)[number];
-
+/** Error thrown when user input or uploaded media fails validation. */
 export class ValidationError extends Error {
   public readonly statusCode: number;
 
@@ -24,6 +19,7 @@ export class ValidationError extends Error {
   }
 }
 
+/** Error thrown when a client exceeds the sliding-window rate limit. */
 export class RateLimitError extends Error {
   public readonly statusCode = 429;
   public readonly retryAfterSeconds: number;
@@ -35,12 +31,14 @@ export class RateLimitError extends Error {
   }
 }
 
+/** Result of evaluating a client key against the rate limiter. */
 export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   resetAt: number;
 }
 
+/** Optional overrides for rate-limit evaluation. */
 export interface RateLimitOptions {
   maxRequests?: number;
   windowMs?: number;
@@ -64,10 +62,16 @@ export function checkRateLimit(
 ): RateLimitResult {
   const maxRequests =
     options.maxRequests ??
-    parsePositiveInt(process.env.RATE_LIMIT_MAX_REQUESTS, 20);
+    parsePositiveInt(
+      process.env.RATE_LIMIT_MAX_REQUESTS,
+      RATE_LIMIT_DEFAULTS.MAX_REQUESTS
+    );
   const windowMs =
     options.windowMs ??
-    parsePositiveInt(process.env.RATE_LIMIT_WINDOW_MS, 60_000);
+    parsePositiveInt(
+      process.env.RATE_LIMIT_WINDOW_MS,
+      RATE_LIMIT_DEFAULTS.WINDOW_MS
+    );
   const now = options.nowMs ?? Date.now();
   const windowStart = now - windowMs;
 
@@ -96,10 +100,12 @@ export function checkRateLimit(
   };
 }
 
+/** Clears all in-memory rate-limit buckets (intended for unit tests). */
 export function resetRateLimitStore(): void {
   rateLimitStore.clear();
 }
 
+/** Validated media payload extracted from an uploaded File. */
 export interface ValidatedFileResult {
   mimeType: AllowedMediaMimeType;
   fileName: string;
@@ -272,14 +278,17 @@ const PROMPT_INJECTION_PATTERNS: RegExp[] = [
   /```\s*(?:system|instruction)\b/gi,
 ];
 
+const CONTROL_CHAR_PATTERN = new RegExp(
+  "[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]",
+  "g"
+);
+
 /**
  * Strips control characters, invisible bidi overrides, and common prompt-injection
  * delimiter tokens while preserving the human meaning of the text.
  */
 export function sanitizeUntrustedText(input: string): string {
-  // Remove ASCII control chars except \t (0x09), \n (0x0A), \r (0x0D)
-  // eslint-disable-next-line no-control-regex
-  let cleaned = input.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
+  let cleaned = input.replace(CONTROL_CHAR_PATTERN, "");
 
   // Remove zero-width & directional override characters
   cleaned = cleaned.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "");

@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { PAYLOAD_LIMITS } from "./constants";
 
+/** Zod schema for supported crisis scenario domain hints. */
 export const ScenarioHintSchema = z.enum([
   "AUTO",
   "MEDICAL",
@@ -13,22 +15,29 @@ export type ScenarioHint = z.infer<typeof ScenarioHintSchema>;
 export const MediaMetadataSchema = z.object({
   mimeType: z.string().min(1).max(100),
   fileName: z.string().min(1).max(255),
-  sizeBytes: z.number().int().positive().max(4 * 1024 * 1024),
+  sizeBytes: z.number().int().positive().max(PAYLOAD_LIMITS.MAX_UPLOAD_BYTES),
 });
 
 export type MediaMetadata = z.infer<typeof MediaMetadataSchema>;
 
+/** Zod schema validating incoming /api/analyze requests. */
 export const AnalyzeRequestSchema = z
   .object({
     textInput: z
       .string()
       .trim()
-      .max(12000, "Text input must not exceed 12,000 characters.")
+      .max(
+        PAYLOAD_LIMITS.MAX_TEXT_INPUT_CHARS,
+        "Text input must not exceed 12,000 characters."
+      )
       .optional(),
     locationQuery: z
       .string()
       .trim()
-      .max(120, "Location query must not exceed 120 characters.")
+      .max(
+        PAYLOAD_LIMITS.MAX_LOCATION_QUERY_CHARS,
+        "Location query must not exceed 120 characters."
+      )
       .optional(),
     includeLiveWeather: z.boolean().optional().default(false),
     scenarioHint: ScenarioHintSchema.optional().default("AUTO"),

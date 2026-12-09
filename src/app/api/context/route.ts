@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { PAYLOAD_LIMITS } from "@/lib/constants";
 import { fetchLiveWeatherContext } from "@/lib/live-context";
 import { sanitizeUntrustedText } from "@/lib/security";
 
@@ -10,8 +11,12 @@ const QuerySchema = z
   .string()
   .trim()
   .min(1, "Query parameter 'q' is required.")
-  .max(120, "Query parameter 'q' must not exceed 120 characters.");
+  .max(
+    PAYLOAD_LIMITS.MAX_LOCATION_QUERY_CHARS,
+    "Query parameter 'q' must not exceed 120 characters."
+  );
 
+/** Fetches live Open-Meteo weather and hazard telemetry for a location query. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const rawQuery = request.nextUrl.searchParams.get("q") ?? "";
   const sanitized = sanitizeUntrustedText(rawQuery);

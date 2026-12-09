@@ -1,8 +1,9 @@
+import {
+  PAYLOAD_LIMITS,
+  PIPELINE_TIMEOUTS,
+  WEATHER_CACHE_CONFIG,
+} from "./constants";
 import type { HazardLevel, LiveContext } from "./schemas";
-
-const OPEN_METEO_TIMEOUT_MS = 4000;
-const LIVE_CONTEXT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const LIVE_CONTEXT_CACHE_MAX_ENTRIES = 100;
 
 interface CachedLiveContextEntry {
   value: LiveContext;
@@ -11,6 +12,7 @@ interface CachedLiveContextEntry {
 
 const liveContextCache = new Map<string, CachedLiveContextEntry>();
 
+/** Clears the in-memory Open-Meteo weather cache (for deterministic unit tests). */
 export function clearLiveContextCache(): void {
   liveContextCache.clear();
 }
@@ -65,6 +67,7 @@ const WMO_WEATHER_DESCRIPTIONS: Record<number, string> = {
   99: "Thunderstorm with heavy hail",
 };
 
+/** Maps a WMO weather code into a concise human-readable condition label. */
 export function describeWmoCode(code: number | undefined): string {
   if (typeof code !== "number" || !Number.isFinite(code)) {
     return "Unknown conditions";
@@ -72,6 +75,7 @@ export function describeWmoCode(code: number | undefined): string {
   return WMO_WEATHER_DESCRIPTIONS[code] ?? `Weather code ${code}`;
 }
 
+/** Computes a weather hazard level from wind speed, precipitation, and WMO code. */
 export function computeHazardLevel(params: {
   windKph: number;
   precipitationMm: number;
@@ -102,7 +106,7 @@ export async function fetchLiveWeatherContext(
   fetchFn: typeof fetch = fetch
 ): Promise<LiveContext | null> {
   const trimmed = locationQuery.trim();
-  if (!trimmed || trimmed.length > 120) {
+  if (!trimmed || trimmed.length > PAYLOAD_LIMITS.MAX_LOCATION_QUERY_CHARS) {
     return null;
   }
 
@@ -116,7 +120,7 @@ export async function fetchLiveWeatherContext(
     liveContextCache.delete(cacheKey);
   }
 
-  const deadlineSignal = AbortSignal.timeout(OPEN_METEO_TIMEOUT_MS);
+  const deadlineSignal = AbortSignal.timeout(PIPELINE_TIMEOUTS.WEATHER_MS);
 
   try {
     const geoUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
@@ -201,7 +205,7 @@ export async function fetchLiveWeatherContext(
       fetchedAt: new Date().toISOString(),
     };
 
-    if (liveContextCache.size >= LIVE_CONTEXT_CACHE_MAX_ENTRIES) {
+    if (liveContextCache.size >= WEATHER_CACHE_CONFIG.MAX_ENTRIES) {
       const oldestKey = liveContextCache.keys().next().value;
       if (oldestKey !== undefined) {
         liveContextCache.delete(oldestKey);
@@ -209,7 +213,7 @@ export async function fetchLiveWeatherContext(
     }
     liveContextCache.set(cacheKey, {
       value: result,
-      expiresAt: Date.now() + LIVE_CONTEXT_CACHE_TTL_MS,
+      expiresAt: Date.now() + WEATHER_CACHE_CONFIG.TTL_MS,
     });
 
     return result;

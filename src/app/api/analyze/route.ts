@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { ZodError } from "zod";
+import { HTTP_PRIVACY_HEADERS, PAYLOAD_LIMITS } from "@/lib/constants";
 import {
   AiServiceError,
   runLifeBridgePipeline,
@@ -23,9 +24,6 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const MAX_JSON_BODY_BYTES = 64 * 1024; // 64 KB
-const NO_STORE_CACHE_CONTROL = "no-store, max-age=0";
-
 function parseBooleanField(value: FormDataEntryValue | null): boolean {
   if (typeof value !== "string") return false;
   return value.trim().toLowerCase() === "true";
@@ -39,6 +37,10 @@ function parseOptionalString(
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
+/**
+ * Executes the two-stage Gemini emergency triage and verification pipeline.
+ * Supports multipart/form-data (text + media) and application/json (<= 64 KB).
+ */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const requestId = crypto.randomUUID();
 
@@ -61,7 +63,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           headers: {
             "Retry-After": String(retryAfterSeconds),
             "X-Request-ID": requestId,
-            "Cache-Control": NO_STORE_CACHE_CONTROL,
+            "Cache-Control": HTTP_PRIVACY_HEADERS.NO_STORE,
           },
         }
       );
@@ -104,7 +106,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const contentLengthHeader = request.headers.get("content-length");
       if (contentLengthHeader) {
         const declaredLength = Number.parseInt(contentLengthHeader, 10);
-        if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_BODY_BYTES) {
+        if (
+          Number.isFinite(declaredLength) &&
+          declaredLength > PAYLOAD_LIMITS.MAX_JSON_BODY_BYTES
+        ) {
           throw new ValidationError(
             "JSON payload exceeds the 64 KB size limit.",
             413
@@ -113,7 +118,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
 
       const rawBody = await request.text();
-      if (Buffer.byteLength(rawBody, "utf8") > MAX_JSON_BODY_BYTES) {
+      if (
+        Buffer.byteLength(rawBody, "utf8") > PAYLOAD_LIMITS.MAX_JSON_BODY_BYTES
+      ) {
         throw new ValidationError(
           "JSON payload exceeds the 64 KB size limit.",
           413
@@ -171,13 +178,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       headers: {
         "X-RateLimit-Remaining": String(rateLimit.remaining),
         "X-Request-ID": requestId,
-        "Cache-Control": NO_STORE_CACHE_CONTROL,
+        "Cache-Control": HTTP_PRIVACY_HEADERS.NO_STORE,
       },
     });
   } catch (error) {
     const errorHeaders = {
       "X-Request-ID": requestId,
-      "Cache-Control": NO_STORE_CACHE_CONTROL,
+      "Cache-Control": HTTP_PRIVACY_HEADERS.NO_STORE,
     };
 
     if (error instanceof ValidationError) {

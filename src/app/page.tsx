@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { History } from "lucide-react";
 import { ActionBridgeWorkspace } from "@/components/ActionBridgeWorkspace";
 import {
@@ -10,99 +10,24 @@ import {
 import { EmptyStateHero } from "@/components/EmptyStateHero";
 import { HeaderBar } from "@/components/HeaderBar";
 import { PipelineVisualizer } from "@/components/PipelineVisualizer";
-import type { LifeBridgeOutput } from "@/lib/schemas";
-
-const MAX_HISTORY_ITEMS = 5;
+import { useEmergencyAnalysis } from "@/hooks/useEmergencyAnalysis";
 
 export default function HomePage() {
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [activeResult, setActiveResult] = useState<LifeBridgeOutput | null>(
-    null
-  );
-  const [history, setHistory] = useState<LifeBridgeOutput[]>([]);
+  const {
+    isLoading,
+    errorMessage,
+    activeResult,
+    history,
+    analyze,
+    selectResult,
+    clearError,
+  } = useEmergencyAnalysis();
 
   const resultsRegionRef = useRef<HTMLDivElement | null>(null);
-  const analyzeAbortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    return () => {
-      analyzeAbortRef.current?.abort();
-    };
-  }, []);
 
   const handleAnalyze = async (payload: ChaosSubmissionPayload) => {
-    analyzeAbortRef.current?.abort();
-    const controller = new AbortController();
-    analyzeAbortRef.current = controller;
-    const timeoutId = setTimeout(() => controller.abort(), 65_000);
-
-    setIsLoading(true);
-    setErrorMessage(null);
-
-    try {
-      let response: Response;
-
-      if (payload.mediaFile) {
-        const formData = new FormData();
-        if (payload.textInput) {
-          formData.append("textInput", payload.textInput);
-        }
-        if (payload.locationQuery) {
-          formData.append("locationQuery", payload.locationQuery);
-        }
-        formData.append(
-          "includeLiveWeather",
-          String(payload.includeLiveWeather)
-        );
-        formData.append("scenarioHint", payload.scenarioHint);
-        formData.append("file", payload.mediaFile);
-
-        response = await fetch("/api/analyze", {
-          method: "POST",
-          body: formData,
-          signal: controller.signal,
-        });
-      } else {
-        response = await fetch("/api/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            textInput: payload.textInput,
-            locationQuery: payload.locationQuery || undefined,
-            includeLiveWeather: payload.includeLiveWeather,
-            scenarioHint: payload.scenarioHint,
-          }),
-        });
-      }
-
-      const data = (await response.json()) as
-        | LifeBridgeOutput
-        | { error?: string; details?: string; retryAfterSeconds?: number };
-
-      if (!response.ok) {
-        const errData = data as {
-          error?: string;
-          details?: string;
-          retryAfterSeconds?: number;
-        };
-        const msg = errData.details
-          ? `${errData.error ?? "Request failed."} ${errData.details}`
-          : errData.error ?? `Request failed (HTTP ${response.status}).`;
-        setErrorMessage(msg);
-        return;
-      }
-
-      const verified = data as LifeBridgeOutput;
-      setActiveResult(verified);
-      setHistory((prev) =>
-        [
-          verified,
-          ...prev.filter((item) => item.incidentId !== verified.incidentId),
-        ].slice(0, MAX_HISTORY_ITEMS)
-      );
-
+    const succeeded = await analyze(payload);
+    if (succeeded) {
       requestAnimationFrame(() => {
         resultsRegionRef.current?.focus({ preventScroll: true });
         resultsRegionRef.current?.scrollIntoView({
@@ -110,21 +35,6 @@ export default function HomePage() {
           block: "start",
         });
       });
-    } catch (err) {
-      if (
-        err instanceof DOMException &&
-        err.name === "AbortError"
-      ) {
-        return;
-      }
-      setErrorMessage(
-        "Unable to reach AegisBridge verification service. Check your connection and try again."
-      );
-    } finally {
-      clearTimeout(timeoutId);
-      if (analyzeAbortRef.current === controller) {
-        setIsLoading(false);
-      }
     }
   };
 
@@ -136,14 +46,16 @@ export default function HomePage() {
         id="main-content"
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8"
       >
-        {/* Session History Bar */}
         {history.length > 0 && (
           <nav
             aria-label="Recent verified triage sessions"
             className="no-print mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3.5 py-2.5"
           >
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
-              <History className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+              <History
+                className="h-3.5 w-3.5 text-cyan-300"
+                aria-hidden="true"
+              />
               Session History:
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -153,7 +65,7 @@ export default function HomePage() {
                   <button
                     key={item.incidentId}
                     type="button"
-                    onClick={() => setActiveResult(item)}
+                    onClick={() => selectResult(item)}
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition focus:outline-none focus:ring-2 focus:ring-cyan-400 motion-reduce:transition-none ${
                       isActive
                         ? "border-cyan-400/60 bg-cyan-500/20 text-cyan-200"
@@ -173,14 +85,13 @@ export default function HomePage() {
           </nav>
         )}
 
-        {/* 12-Column Command Grid */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           <div className="lg:col-span-5">
             <ChaosInputDock
               isLoading={isLoading}
               errorMessage={errorMessage}
               onSubmit={handleAnalyze}
-              onClearError={() => setErrorMessage(null)}
+              onClearError={clearError}
             />
           </div>
 

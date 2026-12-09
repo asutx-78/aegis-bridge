@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   AlertTriangle,
@@ -625,10 +626,12 @@ export function ChaosInputDock({
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 overflow-hidden">
                   {imagePreviewUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <Image
                       src={imagePreviewUrl}
                       alt="Uploaded document or scene preview"
+                      width={48}
+                      height={48}
+                      unoptimized
                       className="h-12 w-12 shrink-0 rounded-lg border border-slate-700 object-cover"
                     />
                   )}
