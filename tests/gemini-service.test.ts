@@ -137,14 +137,16 @@ describe("runLifeBridgePipeline", () => {
     };
     expect(stage1Call.config?.responseMimeType).toBe("application/json");
     expect(stage1Call.config?.responseSchema).toBeDefined();
-    expect(stage1Call.config?.maxOutputTokens).toBe(1500);
+    expect(stage1Call.config?.maxOutputTokens).toBe(1200);
+    expect(stage1Call.config?.temperature).toBe(0.1);
     expect(stage1Call.config?.tools).toBeUndefined();
 
     const stage2Call = generateContent.mock.calls[1]?.[0] as {
       config?: Record<string, unknown>;
     };
     expect(stage2Call.config?.tools).toEqual([{ googleSearch: {} }]);
-    expect(stage2Call.config?.maxOutputTokens).toBe(800);
+    expect(stage2Call.config?.maxOutputTokens).toBe(600);
+    expect(stage2Call.config?.temperature).toBe(0.1);
     expect(stage2Call.config?.responseMimeType).toBeUndefined();
     expect(stage2Call.config?.responseSchema).toBeUndefined();
 
