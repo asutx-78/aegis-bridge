@@ -101,6 +101,12 @@ export function createGeminiClient(
       "MISSING_API_KEY"
     );
   }
+  if (cleanedKey.startsWith("AQ.")) {
+    return new GoogleGenAI({
+      vertexai: true,
+      apiKey: cleanedKey,
+    }) as unknown as GeminiClientLike;
+  }
   return new GoogleGenAI({ apiKey: cleanedKey }) as unknown as GeminiClientLike;
 }
 

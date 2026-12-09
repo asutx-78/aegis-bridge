@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { GoogleGenAI } from "@google/genai";
 import { describe, expect, it, vi } from "vitest";
 import {
   AiServiceError,
@@ -9,6 +10,17 @@ import {
   type GeminiClientLike,
 } from "@/lib/gemini-service";
 import { LifeBridgeOutputSchema } from "@/lib/schemas";
+
+vi.mock("@google/genai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@google/genai")>();
+  return {
+    ...actual,
+    GoogleGenAI: vi.fn((opts: unknown) => ({
+      opts,
+      models: { generateContent: vi.fn() },
+    })),
+  };
+});
 
 const VALID_STAGE1_JSON = {
   domain: "MEDICAL",
@@ -272,5 +284,21 @@ describe("runLifeBridgePipeline", () => {
     expect(fallbackCall.config?.responseMimeType).toBe("application/json");
     expect(fallbackCall.config?.responseSchema).toBeUndefined();
     expect(result.headline).toBe(VALID_STAGE1_JSON.headline);
+  });
+
+  it("initializes GoogleGenAI with vertexai: true for AQ. Express Mode keys and standard options for AIza keys", () => {
+    const mockedCtor = vi.mocked(GoogleGenAI);
+    mockedCtor.mockClear();
+
+    createGeminiClient("  AQ.express_key_sample\r\n");
+    expect(mockedCtor).toHaveBeenCalledWith({
+      vertexai: true,
+      apiKey: "AQ.express_key_sample",
+    });
+
+    createGeminiClient("AIzaStudioKeySample");
+    expect(mockedCtor).toHaveBeenCalledWith({
+      apiKey: "AIzaStudioKeySample",
+    });
   });
 });
