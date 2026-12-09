@@ -81,10 +81,12 @@ describe("API routes", () => {
     const body = (await res.json()) as {
       status: string;
       service: string;
+      model: string;
       geminiConfigured: boolean;
     };
     expect(body.status).toBe("ok");
     expect(body.service).toBe("aegis-bridge");
+    expect(body.model).toBe("gemini-2.5-flash");
     expect(typeof body.geminiConfigured).toBe("boolean");
   });
 
@@ -280,7 +282,11 @@ describe("API routes", () => {
     expect(badTypeRes.headers.get("X-Request-ID")).toBeTruthy();
 
     vi.spyOn(geminiService, "runLifeBridgePipeline").mockRejectedValueOnce(
-      new geminiService.AiServiceError("AI service unavailable", 503)
+      new geminiService.AiServiceError(
+        "AI service unavailable",
+        503,
+        "QUOTA_EXCEEDED"
+      )
     );
     const aiErrReq = new NextRequest("http://localhost:3000/api/analyze", {
       method: "POST",
@@ -293,5 +299,7 @@ describe("API routes", () => {
     const aiErrRes = await postAnalyze(aiErrReq);
     expect(aiErrRes.status).toBe(503);
     expect(aiErrRes.headers.get("X-Request-ID")).toBeTruthy();
+    const aiErrBody = (await aiErrRes.json()) as { reason?: string };
+    expect(aiErrBody.reason).toBe("QUOTA_EXCEEDED");
   });
 });

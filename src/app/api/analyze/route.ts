@@ -195,7 +195,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     if (error instanceof AiServiceError) {
       return NextResponse.json(
-        { error: error.message },
+        { error: error.message, reason: error.reason },
         { status: error.statusCode, headers: errorHeaders }
       );
     }

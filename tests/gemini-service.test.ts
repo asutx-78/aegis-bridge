@@ -2,8 +2,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AiServiceError,
+  createGeminiClient,
   extractJsonObject,
   runLifeBridgePipeline,
+  sanitizeEnvVar,
   type GeminiClientLike,
 } from "@/lib/gemini-service";
 import { LifeBridgeOutputSchema } from "@/lib/schemas";
@@ -215,22 +217,60 @@ describe("runLifeBridgePipeline", () => {
     expect(recovered.headline).toBe(VALID_STAGE1_JSON.headline);
     expect(retrySuccessMock).toHaveBeenCalledTimes(3);
 
-    const permanentFailMock = vi
-      .fn()
-      .mockRejectedValue(
-        new Error("401 Unauthorized: API key AIzaSecretFakeKey12345")
-      );
+      const err = new Error("401 Unauthorized: API key AIzaSecretFakeKey12345");
+    const permanentFailMock = vi.fn().mockRejectedValue(err);
 
     await expect(
       runLifeBridgePipeline(
         { textInput: "Emergency test", scenarioHint: "AUTO" },
         { client: { models: { generateContent: permanentFailMock } } }
       )
-    ).rejects.toSatisfy((err: unknown) => {
+    ).rejects.toSatisfy((thrown: unknown) => {
       return (
-        err instanceof AiServiceError &&
-        !err.message.includes("AIzaSecretFakeKey12345")
+        thrown instanceof AiServiceError &&
+        thrown.reason === "INVALID_API_KEY" &&
+        !thrown.message.includes("AIzaSecretFakeKey12345")
       );
     });
+  });
+
+  it("sanitizes CRLF and whitespace from env vars and falls back when Stage 1 returns HTTP 400 INVALID_ARGUMENT", async () => {
+    expect(sanitizeEnvVar("  gemini-2.5-flash\r\n ")).toBe("gemini-2.5-flash");
+    expect(() => createGeminiClient("  \r\n  ")).toThrowError(
+      expect.objectContaining({ reason: "MISSING_API_KEY" })
+    );
+
+    const badRequestErr = Object.assign(new Error("400 INVALID_ARGUMENT"), {
+      status: 400,
+    });
+
+    const generateContent = vi
+      .fn()
+      .mockRejectedValueOnce(badRequestErr)
+      .mockResolvedValueOnce({ text: JSON.stringify(VALID_STAGE1_JSON) })
+      .mockResolvedValueOnce({ text: JSON.stringify(VALID_STAGE2_JSON) });
+
+    const result = await runLifeBridgePipeline(
+      { textInput: "Mom dizzy", scenarioHint: "MEDICAL" },
+      {
+        client: { models: { generateContent } },
+        model: " gemini-2.5-flash\r\n",
+      }
+    );
+
+    expect(generateContent).toHaveBeenCalledTimes(3);
+    const firstCall = generateContent.mock.calls[0]?.[0] as {
+      model: string;
+      config?: Record<string, unknown>;
+    };
+    const fallbackCall = generateContent.mock.calls[1]?.[0] as {
+      model: string;
+      config?: Record<string, unknown>;
+    };
+    expect(firstCall.model).toBe("gemini-2.5-flash");
+    expect(firstCall.config?.responseSchema).toBeDefined();
+    expect(fallbackCall.config?.responseMimeType).toBe("application/json");
+    expect(fallbackCall.config?.responseSchema).toBeUndefined();
+    expect(result.headline).toBe(VALID_STAGE1_JSON.headline);
   });
 });

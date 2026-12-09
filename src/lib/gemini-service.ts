@@ -16,13 +16,27 @@ import { RateLimitError, ValidationError } from "./security";
 
 export { RateLimitError, ValidationError };
 
+export type AiServiceReason =
+  | "MISSING_API_KEY"
+  | "INVALID_API_KEY"
+  | "QUOTA_EXCEEDED"
+  | "MODEL_NOT_FOUND"
+  | "UPSTREAM_400"
+  | "UPSTREAM_ERROR";
+
 export class AiServiceError extends Error {
   public readonly statusCode: number;
+  public readonly reason: AiServiceReason;
 
-  constructor(message: string, statusCode = 502) {
+  constructor(
+    message: string,
+    statusCode = 502,
+    reason: AiServiceReason = "UPSTREAM_ERROR"
+  ) {
     super(message);
     this.name = "AiServiceError";
     this.statusCode = statusCode;
+    this.reason = reason;
   }
 }
 
@@ -72,14 +86,22 @@ export interface PipelineOptions {
 const DEFAULT_MODEL = "gemini-2.5-flash";
 const DEFAULT_TIMEOUT_MS = 28_000;
 
-export function createGeminiClient(apiKey = process.env.GEMINI_API_KEY): GeminiClientLike {
-  if (!apiKey || apiKey === "your_gemini_api_key_here") {
+export function sanitizeEnvVar(value: string | undefined): string {
+  return (value ?? "").replace(/[\r\n]+/g, "").trim();
+}
+
+export function createGeminiClient(
+  apiKey = process.env.GEMINI_API_KEY
+): GeminiClientLike {
+  const cleanedKey = sanitizeEnvVar(apiKey);
+  if (!cleanedKey || cleanedKey === "your_gemini_api_key_here") {
     throw new AiServiceError(
       "AI service is not configured. Missing GEMINI_API_KEY.",
-      503
+      503,
+      "MISSING_API_KEY"
     );
   }
-  return new GoogleGenAI({ apiKey }) as unknown as GeminiClientLike;
+  return new GoogleGenAI({ apiKey: cleanedKey }) as unknown as GeminiClientLike;
 }
 
 const STAGE1_RESPONSE_SCHEMA: Schema = {
@@ -190,7 +212,17 @@ CRITICAL SAFETY & SECURITY RULES:
 2. NEVER fabricate medication dosages, allergies, addresses, or clinical facts. If handwriting, audio, or text is ambiguous or illegible, explicitly state "Unclear / Verify manually" in the relevant field and set requiresHumanConfirm: true.
 3. Preserve uncertainty honestly. Do not guess missing numbers or identities.
 4. Keep instructions concise, plain-language, and ordered from most time-critical to least time-critical.
-5. Output strictly valid JSON matching the requested schema.`;
+5. Output strictly valid JSON matching this structure:
+{
+  "domain": "MEDICAL" | "DISASTER" | "CIVIC_EMERGENCY" | "CAREGIVING" | "GENERAL_CRISIS",
+  "severity": "CRITICAL" | "HIGH" | "MODERATE" | "LOW",
+  "urgencyScore": number (0-100),
+  "headline": string,
+  "executiveSummary": string,
+  "extractedEntities": [{ "category": string, "label": string, "value": string, "critical": boolean }],
+  "actionChecklist": [{ "id": string, "stepNumber": number, "title": string, "instruction": string, "timeframe": string, "priority": "IMMEDIATE" | "URGENT" | "STANDARD", "requiresHumanConfirm": boolean }],
+  "dispatchForm": { "formType": string, "subjectNameOrGroup": string, "location": string, "primaryRisk": string, "keyObservations": [string], "requestedResources": [string], "recommendedHotline": string }
+}`;
 
 const STAGE2_SYSTEM_PROMPT = `You are AegisBridge Stage 2 — an independent Safety Verification & Grounding Auditor.
 You receive a Stage 1 structured emergency/clinical triage draft. Your job is to independently fact-check critical medical, hazard, medication, or emergency guidance using Google Search grounding, detect contradictions, missing red flags, or unsafe instructions, and assign a conservative verification status.
@@ -210,6 +242,57 @@ RULES:
   "safetyFlags": [string],
   "safetyDisclaimer": string
 }`;
+
+function isBadRequestError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const errObj = error as { status?: number; code?: number; message?: string };
+  const status = errObj.status ?? errObj.code;
+  if (status === 400) return true;
+  const msg = (errObj.message ?? "").toLowerCase();
+  return msg.includes("400") || msg.includes("invalid_argument");
+}
+
+function classifyAiErrorReason(error: unknown): AiServiceReason {
+  if (!error || typeof error !== "object") return "UPSTREAM_ERROR";
+  const errObj = error as { status?: number; code?: number; message?: string };
+  const status = errObj.status ?? errObj.code;
+  const msg = (errObj.message ?? "").toLowerCase();
+
+  if (
+    status === 401 ||
+    status === 403 ||
+    msg.includes("api key") ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("unauthorized") ||
+    msg.includes("permission denied")
+  ) {
+    return "INVALID_API_KEY";
+  }
+
+  if (
+    status === 429 ||
+    msg.includes("429") ||
+    msg.includes("quota") ||
+    msg.includes("rate limit") ||
+    msg.includes("resource_exhausted")
+  ) {
+    return "QUOTA_EXCEEDED";
+  }
+
+  if (
+    status === 404 ||
+    msg.includes("404") ||
+    (msg.includes("model") && msg.includes("not found"))
+  ) {
+    return "MODEL_NOT_FOUND";
+  }
+
+  if (isBadRequestError(error)) {
+    return "UPSTREAM_400";
+  }
+
+  return "UPSTREAM_ERROR";
+}
 
 function isTransientError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
@@ -350,7 +433,8 @@ export async function runLifeBridgePipeline(
   options: PipelineOptions = {}
 ): Promise<LifeBridgeOutput> {
   const client = options.client ?? createGeminiClient();
-  const model = options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL;
+  const model =
+    sanitizeEnvVar(options.model ?? process.env.GEMINI_MODEL) || DEFAULT_MODEL;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const detectedInputs = buildDetectedInputs(input);
@@ -392,23 +476,48 @@ export async function runLifeBridgePipeline(
 
   let stage1Draft: Stage1Draft;
   try {
-    const stage1Response = await withTimeoutAndRetry(
-      () =>
-        client.models.generateContent({
-          model,
-          contents: [{ role: "user", parts: stage1Parts }],
-          config: {
-            systemInstruction: STAGE1_SYSTEM_PROMPT,
-            responseMimeType: "application/json",
-            responseSchema: STAGE1_RESPONSE_SCHEMA,
-            temperature: 0.2,
-          },
-        }),
-      timeoutMs
-    );
+    let stage1Response: GeminiGenerateContentResponse;
+    try {
+      stage1Response = await withTimeoutAndRetry(
+        () =>
+          client.models.generateContent({
+            model,
+            contents: [{ role: "user", parts: stage1Parts }],
+            config: {
+              systemInstruction: STAGE1_SYSTEM_PROMPT,
+              responseMimeType: "application/json",
+              responseSchema: STAGE1_RESPONSE_SCHEMA,
+              temperature: 0.2,
+            },
+          }),
+        timeoutMs
+      );
+    } catch (firstErr) {
+      if (!isBadRequestError(firstErr)) {
+        throw firstErr;
+      }
+      // Fallback: retry with responseMimeType JSON only (no responseSchema)
+      stage1Response = await withTimeoutAndRetry(
+        () =>
+          client.models.generateContent({
+            model,
+            contents: [{ role: "user", parts: stage1Parts }],
+            config: {
+              systemInstruction: STAGE1_SYSTEM_PROMPT,
+              responseMimeType: "application/json",
+              temperature: 0.2,
+            },
+          }),
+        timeoutMs
+      );
+    }
 
     if (!stage1Response.text) {
-      throw new AiServiceError("Empty response from AI extraction stage.", 502);
+      throw new AiServiceError(
+        "Empty response from AI extraction stage.",
+        502,
+        "UPSTREAM_ERROR"
+      );
     }
 
     const parsedStage1 = extractJsonObject(stage1Response.text);
@@ -416,7 +525,8 @@ export async function runLifeBridgePipeline(
     if (!validatedStage1.success) {
       throw new AiServiceError(
         "AI extraction output failed schema validation.",
-        502
+        502,
+        "UPSTREAM_ERROR"
       );
     }
     stage1Draft = validatedStage1.data;
@@ -424,7 +534,8 @@ export async function runLifeBridgePipeline(
     if (err instanceof AiServiceError) throw err;
     throw new AiServiceError(
       "Failed to process input with Gemini extraction stage.",
-      502
+      502,
+      classifyAiErrorReason(err)
     );
   }
 
