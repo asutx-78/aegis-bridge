@@ -11,7 +11,7 @@
 [![TypeScript](https://img.shields.io/badge/TYPESCRIPT-STRICT-0284C7?style=for-the-badge&logo=typescript&logoColor=FFFFFF)](https://www.typescriptlang.org/)
 [![Gemini 3.5 Flash-Lite](https://img.shields.io/badge/GEMINI-3.5_FLASH--LITE-4F46E5?style=for-the-badge&logo=googlegemini&logoColor=FFFFFF)](https://ai.google.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/TAILWIND-3.4-0EA5E9?style=for-the-badge&logo=tailwindcss&logoColor=FFFFFF)](https://tailwindcss.com/)
-[![Vitest Coverage](https://img.shields.io/badge/COVERAGE-91.27%25_(46%2F46)-10B981?style=for-the-badge&logo=vitest&logoColor=FFFFFF)](tests/)
+[![Vitest Coverage](https://img.shields.io/badge/COVERAGE-93.60%25_(48%2F48)-10B981?style=for-the-badge&logo=vitest&logoColor=FFFFFF)](tests/)
 [![WCAG 2.1 AA](https://img.shields.io/badge/WCAG_2.1-AA%2B_COMPLIANT-8B5CF6?style=for-the-badge&logo=w3c&logoColor=FFFFFF)](src/app/globals.css)
 [![CI Status](https://img.shields.io/badge/CI-PASSING-22C55E?style=for-the-badge&logo=githubactions&logoColor=FFFFFF)](https://github.com/asutx-78/aegis-bridge/actions)
 
@@ -52,7 +52,7 @@ flowchart LR
 | **🔎 Pre-Action Verification Gate** (Google Search Grounding + Fail-Safe) | [`gemini-service.ts`](src/lib/gemini-service.ts), [`ActionBridgeWorkspace.tsx`](src/components/ActionBridgeWorkspace.tsx) |
 | **🛡️ Security Hardening** (Magic Bytes, 64 KB JSON Cap, Rate Limit, CSP, `no-store`) | [`security.ts`](src/lib/security.ts), [`api/analyze/route.ts`](src/app/api/analyze/route.ts), [`next.config.ts`](next.config.ts) |
 | **♿ WCAG 2.1 AA+ Accessibility** (High Contrast, Speech, Keyboard Tabs, Print) | [`layout.tsx`](src/app/layout.tsx), [`globals.css`](src/app/globals.css), [`HeaderBar.tsx`](src/components/HeaderBar.tsx), [`UrgencyGauge.tsx`](src/components/UrgencyGauge.tsx) |
-| **🧪 Automated Testing & CI** (`46/46` tests, `91.27%` Stmts/Lines, `86.04%` Funcs) | [`tests/`](tests/), [`vitest.config.ts`](vitest.config.ts), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| **🧪 Automated Testing & CI** (`48/48` tests, `93.60%` Stmts/Lines, `87.87%` Funcs) | [`tests/`](tests/), [`vitest.config.ts`](vitest.config.ts), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 | **🚀 Vercel & Portable Container Deployment** (`maxDuration = 60` + Non-root `Dockerfile`) | [`next.config.ts`](next.config.ts), [`Dockerfile`](Dockerfile), [`api/health/route.ts`](src/app/api/health/route.ts) |
 
 ---

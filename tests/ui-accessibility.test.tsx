@@ -323,10 +323,69 @@ describe("UI Accessibility & Interaction", () => {
     fireEvent.click(weatherSwitch);
     expect(weatherSwitch).toHaveAttribute("aria-checked", "false");
 
-    fireEvent.click(screen.getByRole("button", { name: /record voice/i }));
+    // Unsupported image & audio MIME types (re-query freshly mounted inputs)
+    const badImg = new File(["abc"], "doc.txt", { type: "text/plain" });
+    fireEvent.change(screen.getByLabelText(/upload image file/i), {
+      target: { files: [badImg] },
+    });
     expect(screen.getByRole("alert")).toHaveTextContent(
+      /unsupported image format/i
+    );
+
+    const badAudio = new File(["abc"], "doc.txt", { type: "text/plain" });
+    fireEvent.change(screen.getByLabelText(/upload audio file/i), {
+      target: { files: [badAudio] },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /unsupported audio format/i
+    );
+
+    const bigAudio = new File(
+      [new Uint8Array(4 * 1024 * 1024 + 100)],
+      "big.wav",
+      { type: "audio/wav" }
+    );
+    fireEvent.change(screen.getByLabelText(/upload audio file/i), {
+      target: { files: [bigAudio] },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /audio file exceeds 4 MB/i
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /record voice/i }));
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent(
       /voice recording is not supported/i
     );
+  });
+
+  it("ActionBridgeWorkspace renders VERIFIED status and liveContext strip", () => {
+    const verifiedResult: LifeBridgeOutput = {
+      ...MOCK_RESULT,
+      incidentId: "AEG-UI0002",
+      severity: "LOW",
+      urgencyScore: 22,
+      verification: {
+        ...MOCK_RESULT.verification,
+        status: "VERIFIED",
+        safetyFlags: [],
+      },
+      liveContext: {
+        locationName: "Mumbai, Maharashtra, India",
+        temperatureC: 31,
+        windKph: 14,
+        weatherSummary: "Clear sky",
+        hazardLevel: "NORMAL",
+        fetchedAt: "2026-12-10T00:00:00.000Z",
+      },
+    };
+    render(<ActionBridgeWorkspace result={verifiedResult} />);
+    expect(
+      screen.getByText(/verified by search grounding/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/mumbai, maharashtra, india/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/weather hazard: normal/i)).toBeInTheDocument();
   });
 
   it("ActionBridgeWorkspace supports Copy Brief, Export JSON, Print, and Read Actions Aloud", async () => {
@@ -349,6 +408,7 @@ describe("UI Accessibility & Interaction", () => {
     });
     URL.createObjectURL = vi.fn(() => "blob:mock-url");
     URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
     render(<ActionBridgeWorkspace result={MOCK_RESULT} />);
 

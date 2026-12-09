@@ -83,7 +83,7 @@ describe("security utilities", () => {
         { type: "audio/mp4;codecs=mp4a.40.2" }
       );
 
-      expect((await validateUploadedFile(jpegFile)).mimeType).toBe("image/jpeg");
+    expect((await validateUploadedFile(jpegFile)).mimeType).toBe("image/jpeg");
       expect((await validateUploadedFile(pngFile)).mimeType).toBe("image/png");
       expect((await validateUploadedFile(webpFile)).mimeType).toBe("image/webp");
       expect((await validateUploadedFile(wavFile)).mimeType).toBe("audio/wav");
@@ -91,6 +91,37 @@ describe("security utilities", () => {
       expect((await validateUploadedFile(mp4AudioFile)).mimeType).toBe(
         "audio/mp4"
       );
+
+      const oggFile = new File(
+        [new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0x00])],
+        "voice.ogg",
+        { type: "audio/ogg" }
+      );
+      const mp3Id3File = new File(
+        [new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00])],
+        "voice.mp3",
+        { type: "audio/mpeg" }
+      );
+      const mp3SyncFile = new File(
+        [new Uint8Array([0xff, 0xfb, 0x90, 0x00])],
+        "voice2.mp3",
+        { type: "audio/mp3" }
+      );
+      expect((await validateUploadedFile(oggFile)).mimeType).toBe("audio/ogg");
+      expect((await validateUploadedFile(mp3Id3File)).mimeType).toBe(
+        "audio/mpeg"
+      );
+      expect((await validateUploadedFile(mp3SyncFile)).mimeType).toBe(
+        "audio/mp3"
+      );
+    });
+
+    it("rejects empty (0-byte) files with HTTP 400", async () => {
+      const emptyFile = new File([], "empty.png", { type: "image/png" });
+      await expect(validateUploadedFile(emptyFile)).rejects.toMatchObject({
+        name: "ValidationError",
+        statusCode: 400,
+      });
     });
 
     it("rejects files exceeding 4 MB with HTTP 413", async () => {
@@ -179,6 +210,11 @@ describe("security utilities", () => {
         headers: { "x-forwarded-for": "invalid ip!!" },
       });
       expect(extractClientIp(reqWithInvalid)).toBe("127.0.0.1");
+
+      const reqWithRealIp = new Request("http://localhost/api/analyze", {
+        headers: { "x-real-ip": "198.51.100.42" },
+      });
+      expect(extractClientIp(reqWithRealIp)).toBe("198.51.100.42");
 
       const reqEmpty = new Request("http://localhost/api/analyze");
       expect(extractClientIp(reqEmpty)).toBe("127.0.0.1");
