@@ -286,19 +286,37 @@ describe("runLifeBridgePipeline", () => {
     expect(result.headline).toBe(VALID_STAGE1_JSON.headline);
   });
 
-  it("initializes GoogleGenAI with vertexai: true for AQ. Express Mode keys and standard options for AIza keys", () => {
+  it("initializes GoogleGenAI with standard Developer API options for both AQ. and AIza keys", () => {
     const mockedCtor = vi.mocked(GoogleGenAI);
     mockedCtor.mockClear();
 
     createGeminiClient("  AQ.express_key_sample\r\n");
     expect(mockedCtor).toHaveBeenCalledWith({
-      vertexai: true,
       apiKey: "AQ.express_key_sample",
     });
 
     createGeminiClient("AIzaStudioKeySample");
     expect(mockedCtor).toHaveBeenCalledWith({
       apiKey: "AIzaStudioKeySample",
+    });
+  });
+
+  it("maps HTTP 403 PERMISSION_DENIED to reason PERMISSION_DENIED", async () => {
+    const permErr = Object.assign(new Error("403 PERMISSION_DENIED"), {
+      status: 403,
+    });
+    const failMock = vi.fn().mockRejectedValue(permErr);
+
+    await expect(
+      runLifeBridgePipeline(
+        { textInput: "Emergency test", scenarioHint: "AUTO" },
+        { client: { models: { generateContent: failMock } } }
+      )
+    ).rejects.toSatisfy((thrown: unknown) => {
+      return (
+        thrown instanceof AiServiceError &&
+        thrown.reason === "PERMISSION_DENIED"
+      );
     });
   });
 });

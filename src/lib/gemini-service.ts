@@ -19,6 +19,7 @@ export { RateLimitError, ValidationError };
 export type AiServiceReason =
   | "MISSING_API_KEY"
   | "INVALID_API_KEY"
+  | "PERMISSION_DENIED"
   | "QUOTA_EXCEEDED"
   | "MODEL_NOT_FOUND"
   | "UPSTREAM_400"
@@ -100,12 +101,6 @@ export function createGeminiClient(
       503,
       "MISSING_API_KEY"
     );
-  }
-  if (cleanedKey.startsWith("AQ.")) {
-    return new GoogleGenAI({
-      vertexai: true,
-      apiKey: cleanedKey,
-    }) as unknown as GeminiClientLike;
   }
   return new GoogleGenAI({ apiKey: cleanedKey }) as unknown as GeminiClientLike;
 }
@@ -265,12 +260,18 @@ function classifyAiErrorReason(error: unknown): AiServiceReason {
   const msg = (errObj.message ?? "").toLowerCase();
 
   if (
-    status === 401 ||
     status === 403 ||
-    msg.includes("api key") ||
-    msg.includes("api_key_invalid") ||
-    msg.includes("unauthorized") ||
+    msg.includes("permission_denied") ||
     msg.includes("permission denied")
+  ) {
+    return "PERMISSION_DENIED";
+  }
+
+  if (
+    status === 401 ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("api key") ||
+    msg.includes("unauthorized")
   ) {
     return "INVALID_API_KEY";
   }
