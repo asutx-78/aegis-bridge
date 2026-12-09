@@ -4,6 +4,7 @@ import { fetchLiveWeatherContext } from "@/lib/live-context";
 import { sanitizeUntrustedText } from "@/lib/security";
 
 export const runtime = "nodejs";
+export const maxDuration = 15;
 
 const QuerySchema = z
   .string()

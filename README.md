@@ -4,7 +4,7 @@
 
 ## Live Demo
 
-`[Cloud Run Live URL — Updated upon deployment]`
+`[Vercel Live URL — Updated upon deployment]`
 
 ---
 
@@ -52,7 +52,7 @@
 - **Multimodal Understanding**: Native `inlineData` ingestion for audio voice notes and document/scene images alongside unstructured text
 - **Structured Outputs**: Strict `responseSchema` enforcement in Stage 1
 - **Google Search Grounding**: Live verification (`tools: [{ googleSearch: {} }]`) in Stage 2 with deduplicated HTTPS citations
-- **Google Cloud Run & Cloud Build**: Ultra-slim Next.js `standalone` container (`512Mi`, non-root Alpine image) with `/api/health` readiness checks
+- **Vercel Serverless & Portable Docker**: Native Next.js 15 deployment on Vercel (`maxDuration = 60` for `/api/analyze`), plus a portable non-root Alpine `Dockerfile` for Cloud Run / container hosts
 
 ---
 
@@ -85,7 +85,7 @@
 | **Security Hardening** (Magic Bytes, 64 KB JSON Cap, Rate Limit, CSP, `no-store`) | [security.ts](src/lib/security.ts), [route.ts](src/app/api/analyze/route.ts), [next.config.ts](next.config.ts) |
 | **WCAG 2.1 AA+ Accessibility** (High Contrast, Speech, Keyboard Tabs, Print) | [layout.tsx](src/app/layout.tsx), [globals.css](src/app/globals.css), [HeaderBar.tsx](src/components/HeaderBar.tsx), [UrgencyGauge.tsx](src/components/UrgencyGauge.tsx) |
 | **Automated Testing & CI** (33/33 tests, 89.48% Stmts/Lines, 83.54% Funcs) | [tests/](tests/), [vitest.config.ts](vitest.config.ts), [.github/workflows/ci.yml](.github/workflows/ci.yml) |
-| **Google Cloud Run Deployment** (Non-root Alpine Standalone + Health Check) | [Dockerfile](Dockerfile), [cloudbuild.yaml](cloudbuild.yaml), [route.ts](src/app/api/health/route.ts) |
+| **Vercel & Portable Container Deployment** (Serverless `maxDuration` + Non-root `Dockerfile`) | [next.config.ts](next.config.ts), [Dockerfile](Dockerfile), [route.ts](src/app/api/health/route.ts) |
 
 ---
 
@@ -108,8 +108,15 @@ npm run test:coverage
 npm run build
 ```
 
-### One-Command Google Cloud Run Deployment
+### Live Production Deployment on Vercel (Primary)
+
+1. Import the `main` branch into Vercel.
+2. Set `GEMINI_API_KEY` (and optional `GEMINI_MODEL=gemini-2.5-flash`) in Vercel Environment Variables.
+3. Deploy — `next.config.ts` automatically uses Vercel's native adapter while `/api/analyze` is configured with `maxDuration = 60`.
+
+### Portable Container / Cloud Run Support (`Dockerfile`)
 
 ```bash
-gcloud builds submit --config cloudbuild.yaml
+docker build -t aegis-bridge .
+docker run -p 8080:8080 -e GEMINI_API_KEY=your_key aegis-bridge
 ```

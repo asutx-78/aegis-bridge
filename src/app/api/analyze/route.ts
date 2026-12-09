@@ -21,6 +21,7 @@ import {
 } from "@/lib/security";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const MAX_JSON_BODY_BYTES = 64 * 1024; // 64 KB
 const NO_STORE_CACHE_CONTROL = "no-store, max-age=0";
