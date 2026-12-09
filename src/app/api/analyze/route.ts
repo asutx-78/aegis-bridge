@@ -22,6 +22,9 @@ import {
 
 export const runtime = "nodejs";
 
+const MAX_JSON_BODY_BYTES = 64 * 1024; // 64 KB
+const NO_STORE_CACHE_CONTROL = "no-store, max-age=0";
+
 function parseBooleanField(value: FormDataEntryValue | null): boolean {
   if (typeof value !== "string") return false;
   return value.trim().toLowerCase() === "true";
@@ -57,6 +60,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           headers: {
             "Retry-After": String(retryAfterSeconds),
             "X-Request-ID": requestId,
+            "Cache-Control": NO_STORE_CACHE_CONTROL,
           },
         }
       );
@@ -96,7 +100,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         };
       }
     } else if (contentType.includes("application/json")) {
-      const body = (await request.json()) as Record<string, unknown>;
+      const contentLengthHeader = request.headers.get("content-length");
+      if (contentLengthHeader) {
+        const declaredLength = Number.parseInt(contentLengthHeader, 10);
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_BODY_BYTES) {
+          throw new ValidationError(
+            "JSON payload exceeds the 64 KB size limit.",
+            413
+          );
+        }
+      }
+
+      const rawBody = await request.text();
+      if (Buffer.byteLength(rawBody, "utf8") > MAX_JSON_BODY_BYTES) {
+        throw new ValidationError(
+          "JSON payload exceeds the 64 KB size limit.",
+          413
+        );
+      }
+
+      const body = JSON.parse(rawBody) as Record<string, unknown>;
       if (typeof body.textInput === "string") {
         const cleaned = sanitizeUntrustedText(body.textInput);
         rawTextInput = cleaned.length > 0 ? cleaned : undefined;
@@ -143,13 +166,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       headers: {
         "X-RateLimit-Remaining": String(rateLimit.remaining),
         "X-Request-ID": requestId,
+        "Cache-Control": NO_STORE_CACHE_CONTROL,
       },
     });
   } catch (error) {
+    const errorHeaders = {
+      "X-Request-ID": requestId,
+      "Cache-Control": NO_STORE_CACHE_CONTROL,
+    };
+
     if (error instanceof ValidationError) {
       return NextResponse.json(
         { error: error.message },
-        { status: error.statusCode, headers: { "X-Request-ID": requestId } }
+        { status: error.statusCode, headers: errorHeaders }
       );
     }
 
@@ -159,20 +188,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           error: "Request validation failed.",
           details: error.issues[0]?.message ?? "Invalid input.",
         },
-        { status: 400, headers: { "X-Request-ID": requestId } }
+        { status: 400, headers: errorHeaders }
       );
     }
 
     if (error instanceof AiServiceError) {
       return NextResponse.json(
         { error: error.message },
-        { status: error.statusCode, headers: { "X-Request-ID": requestId } }
+        { status: error.statusCode, headers: errorHeaders }
       );
     }
 
     return NextResponse.json(
       { error: "An unexpected internal error occurred." },
-      { status: 500, headers: { "X-Request-ID": requestId } }
+      { status: 500, headers: errorHeaders }
     );
   }
 }

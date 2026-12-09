@@ -1,8 +1,14 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
-import { fetchLiveWeatherContext } from "@/lib/live-context";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearLiveContextCache,
+  fetchLiveWeatherContext,
+} from "@/lib/live-context";
 
 describe("fetchLiveWeatherContext", () => {
+  beforeEach(() => {
+    clearLiveContextCache();
+  });
   it("returns NORMAL hazard level for clear, calm conditions", async () => {
     const mockFetch = vi
       .fn<typeof fetch>()
@@ -105,5 +111,46 @@ describe("fetchLiveWeatherContext", () => {
       .fn<typeof fetch>()
       .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"));
     expect(await fetchLiveWeatherContext("Seattle", timeoutFetch)).toBeNull();
+  });
+
+  it("caches weather telemetry within TTL and avoids duplicate fetch calls", async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                name: "Boston",
+                admin1: "Massachusetts",
+                country: "United States",
+                latitude: 42.3601,
+                longitude: -71.0589,
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            current: {
+              temperature_2m: 11.2,
+              precipitation: 0,
+              weather_code: 1,
+              wind_speed_10m: 14,
+            },
+          }),
+          { status: 200 }
+        )
+      );
+
+    const first = await fetchLiveWeatherContext("Boston", mockFetch);
+    const second = await fetchLiveWeatherContext("  boston ", mockFetch);
+
+    expect(first).not.toBeNull();
+    expect(second).toEqual(first);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 });

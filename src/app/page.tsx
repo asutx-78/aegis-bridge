@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 import { ActionBridgeWorkspace } from "@/components/ActionBridgeWorkspace";
 import {
@@ -23,8 +23,19 @@ export default function HomePage() {
   const [history, setHistory] = useState<LifeBridgeOutput[]>([]);
 
   const resultsRegionRef = useRef<HTMLDivElement | null>(null);
+  const analyzeAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      analyzeAbortRef.current?.abort();
+    };
+  }, []);
 
   const handleAnalyze = async (payload: ChaosSubmissionPayload) => {
+    analyzeAbortRef.current?.abort();
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
+
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -49,11 +60,13 @@ export default function HomePage() {
         response = await fetch("/api/analyze", {
           method: "POST",
           body: formData,
+          signal: controller.signal,
         });
       } else {
         response = await fetch("/api/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             textInput: payload.textInput,
             locationQuery: payload.locationQuery || undefined,
@@ -96,12 +109,20 @@ export default function HomePage() {
           block: "start",
         });
       });
-    } catch {
+    } catch (err) {
+      if (
+        err instanceof DOMException &&
+        err.name === "AbortError"
+      ) {
+        return;
+      }
       setErrorMessage(
         "Unable to reach AegisBridge verification service. Check your connection and try again."
       );
     } finally {
-      setIsLoading(false);
+      if (analyzeAbortRef.current === controller) {
+        setIsLoading(false);
+      }
     }
   };
 

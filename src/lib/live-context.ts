@@ -1,6 +1,19 @@
 import type { HazardLevel, LiveContext } from "./schemas";
 
 const OPEN_METEO_TIMEOUT_MS = 3500;
+const LIVE_CONTEXT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const LIVE_CONTEXT_CACHE_MAX_ENTRIES = 100;
+
+interface CachedLiveContextEntry {
+  value: LiveContext;
+  expiresAt: number;
+}
+
+const liveContextCache = new Map<string, CachedLiveContextEntry>();
+
+export function clearLiveContextCache(): void {
+  liveContextCache.clear();
+}
 
 interface OpenMeteoGeocodingResponse {
   results?: Array<{
@@ -93,6 +106,16 @@ export async function fetchLiveWeatherContext(
     return null;
   }
 
+  const cacheKey = trimmed.toLowerCase();
+  const now = Date.now();
+  const cached = liveContextCache.get(cacheKey);
+  if (cached) {
+    if (cached.expiresAt > now) {
+      return cached.value;
+    }
+    liveContextCache.delete(cacheKey);
+  }
+
   const deadlineSignal = AbortSignal.timeout(OPEN_METEO_TIMEOUT_MS);
 
   try {
@@ -165,7 +188,7 @@ export async function fetchLiveWeatherContext(
     const weatherCode =
       typeof current.weather_code === "number" ? current.weather_code : -1;
 
-    return {
+    const result: LiveContext = {
       locationName,
       temperatureC,
       windKph,
@@ -177,6 +200,19 @@ export async function fetchLiveWeatherContext(
       }),
       fetchedAt: new Date().toISOString(),
     };
+
+    if (liveContextCache.size >= LIVE_CONTEXT_CACHE_MAX_ENTRIES) {
+      const oldestKey = liveContextCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        liveContextCache.delete(oldestKey);
+      }
+    }
+    liveContextCache.set(cacheKey, {
+      value: result,
+      expiresAt: Date.now() + LIVE_CONTEXT_CACHE_TTL_MS,
+    });
+
+    return result;
   } catch {
     return null;
   }

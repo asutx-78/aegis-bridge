@@ -75,6 +75,20 @@
 
 ---
 
+## Challenge Requirements -> Codebase Traceability
+
+| PromptWars Requirement | Implementation in AegisBridge |
+|---|---|
+| **Messy Multimodal Inputs** (Text, Voice, Image, Live Weather) | [ChaosInputDock.tsx](src/components/ChaosInputDock.tsx), [live-context.ts](src/lib/live-context.ts), [route.ts](src/app/api/context/route.ts) |
+| **Gemini Structured Extraction** (Strict JSON Schema) | [gemini-service.ts](src/lib/gemini-service.ts), [schemas.ts](src/lib/schemas.ts) |
+| **Pre-Action Verification Gate** (Google Search Grounding + Fail-Safe) | [gemini-service.ts](src/lib/gemini-service.ts), [ActionBridgeWorkspace.tsx](src/components/ActionBridgeWorkspace.tsx) |
+| **Security Hardening** (Magic Bytes, 64 KB JSON Cap, Rate Limit, CSP, `no-store`) | [security.ts](src/lib/security.ts), [route.ts](src/app/api/analyze/route.ts), [next.config.ts](next.config.ts) |
+| **WCAG 2.1 AA+ Accessibility** (High Contrast, Speech, Keyboard Tabs, Print) | [layout.tsx](src/app/layout.tsx), [globals.css](src/app/globals.css), [HeaderBar.tsx](src/components/HeaderBar.tsx), [UrgencyGauge.tsx](src/components/UrgencyGauge.tsx) |
+| **Automated Testing & CI** (33/33 tests, 89.48% Stmts/Lines, 83.54% Funcs) | [tests/](tests/), [vitest.config.ts](vitest.config.ts), [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| **Google Cloud Run Deployment** (Non-root Alpine Standalone + Health Check) | [Dockerfile](Dockerfile), [cloudbuild.yaml](cloudbuild.yaml), [route.ts](src/app/api/health/route.ts) |
+
+---
+
 ## Quick Start
 
 ### Local Development

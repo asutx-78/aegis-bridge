@@ -243,6 +243,27 @@ describe("API routes", () => {
     const multipartBody = await multipartRes.json();
     expect(() => LifeBridgeOutputSchema.parse(multipartBody)).not.toThrow();
     expect(multipartRes.headers.get("X-Request-ID")).toBeTruthy();
+    expect(multipartRes.headers.get("Cache-Control")).toBe(
+      "no-store, max-age=0"
+    );
+  });
+
+  it("POST /api/analyze rejects oversized (> 64 KB) JSON bodies with HTTP 413 and Cache-Control", async () => {
+    const oversizedPayload = JSON.stringify({
+      textInput: "A".repeat(66 * 1024),
+    });
+    const req = new NextRequest("http://localhost:3000/api/analyze", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-forwarded-for": "198.51.100.9",
+      },
+      body: oversizedPayload,
+    });
+    const res = await postAnalyze(req);
+    expect(res.status).toBe(413);
+    expect(res.headers.get("X-Request-ID")).toBeTruthy();
+    expect(res.headers.get("Cache-Control")).toBe("no-store, max-age=0");
   });
 
   it("POST /api/analyze returns 415 for unsupported Content-Type and 502/503 on AiServiceError", async () => {

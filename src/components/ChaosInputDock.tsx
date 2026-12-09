@@ -99,10 +99,12 @@ export function ChaosInputDock({
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const weatherAbortRef = useRef<AbortController | null>(null);
 
   // Clean up object URLs and active streams on unmount
   useEffect(() => {
     return () => {
+      weatherAbortRef.current?.abort();
       if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
       if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
       if (timerRef.current) clearInterval(timerRef.current);
@@ -276,12 +278,17 @@ export function ChaosInputDock({
       setWeatherStatus("Enter a city or neighborhood name first.");
       return;
     }
+    weatherAbortRef.current?.abort();
+    const controller = new AbortController();
+    weatherAbortRef.current = controller;
+
     setIsFetchingWeather(true);
     setWeatherStatus(null);
 
     try {
       const res = await fetch(
-        `/api/context?q=${encodeURIComponent(trimmed)}`
+        `/api/context?q=${encodeURIComponent(trimmed)}`,
+        { signal: controller.signal }
       );
       if (!res.ok) {
         setWeatherStatus("Unable to fetch weather for that query.");
@@ -300,10 +307,15 @@ export function ChaosInputDock({
         setWeatherPreview(null);
         setWeatherStatus("Location not found on Open-Meteo.");
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
       setWeatherStatus("Network error while fetching live weather.");
     } finally {
-      setIsFetchingWeather(false);
+      if (weatherAbortRef.current === controller) {
+        setIsFetchingWeather(false);
+      }
     }
   };
 
