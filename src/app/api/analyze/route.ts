@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "node:crypto";
 import { ZodError } from "zod";
 import {
   AiServiceError,
@@ -35,6 +36,8 @@ function parseOptionalString(
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  const requestId = crypto.randomUUID();
+
   try {
     const clientIp = extractClientIp(request);
     const rateLimit = checkRateLimit(clientIp);
@@ -53,6 +56,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           status: 429,
           headers: {
             "Retry-After": String(retryAfterSeconds),
+            "X-Request-ID": requestId,
           },
         }
       );
@@ -138,13 +142,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       status: 200,
       headers: {
         "X-RateLimit-Remaining": String(rateLimit.remaining),
+        "X-Request-ID": requestId,
       },
     });
   } catch (error) {
     if (error instanceof ValidationError) {
       return NextResponse.json(
         { error: error.message },
-        { status: error.statusCode }
+        { status: error.statusCode, headers: { "X-Request-ID": requestId } }
       );
     }
 
@@ -154,20 +159,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           error: "Request validation failed.",
           details: error.issues[0]?.message ?? "Invalid input.",
         },
-        { status: 400 }
+        { status: 400, headers: { "X-Request-ID": requestId } }
       );
     }
 
     if (error instanceof AiServiceError) {
       return NextResponse.json(
         { error: error.message },
-        { status: error.statusCode }
+        { status: error.statusCode, headers: { "X-Request-ID": requestId } }
       );
     }
 
     return NextResponse.json(
       { error: "An unexpected internal error occurred." },
-      { status: 500 }
+      { status: 500, headers: { "X-Request-ID": requestId } }
     );
   }
 }

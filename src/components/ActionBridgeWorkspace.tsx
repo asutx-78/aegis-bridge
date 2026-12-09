@@ -18,6 +18,8 @@ import {
   ShieldAlert,
   ShieldCheck,
   Tag,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import type {
   LifeBridgeOutput,
@@ -76,14 +78,34 @@ export function ActionBridgeWorkspace({ result }: ActionBridgeWorkspaceProps) {
     Record<string, boolean>
   >({});
   const [copiedBrief, setCopiedBrief] = useState(false);
+  const [actionStatusMsg, setActionStatusMsg] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(false);
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  // Reset checklist state when a new incident is loaded
+  useEffect(() => {
+    setSpeechSupported(
+      typeof window !== "undefined" &&
+        "speechSynthesis" in window &&
+        typeof window.SpeechSynthesisUtterance === "function"
+    );
+  }, []);
+
+  // Reset checklist state and stop speech when a new incident is loaded or unmounted
   useEffect(() => {
     setCompletedSteps({});
     setHumanConfirmedSteps({});
     setActiveTab("checklist");
+    setIsSpeaking(false);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
   }, [result.incidentId]);
 
   const totalSteps = result.actionChecklist.length;
@@ -128,6 +150,46 @@ export function ActionBridgeWorkspace({ result }: ActionBridgeWorkspaceProps) {
     }));
   };
 
+  const announceAction = (message: string) => {
+    setActionStatusMsg(message);
+    setTimeout(() => {
+      setActionStatusMsg((prev) => (prev === message ? null : prev));
+    }, 2600);
+  };
+
+  const toggleReadAloud = () => {
+    if (!speechSupported) return;
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      announceAction("Stopped reading actions aloud.");
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    const stepsSpeech = result.actionChecklist
+      .map(
+        (s) =>
+          `Step ${s.stepNumber}, ${s.priority}: ${s.title}. ${s.instruction}`
+      )
+      .join(" ");
+    const fullSpeech = [
+      `Severity ${result.severity}, urgency score ${Math.round(result.urgencyScore)} out of 100.`,
+      result.headline,
+      result.executiveSummary,
+      `Verification status: ${result.verification.status.replace(/_/g, " ")}.`,
+      stepsSpeech,
+    ].join(" ");
+
+    const utterance = new window.SpeechSynthesisUtterance(fullSpeech);
+    utterance.rate = 1;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    announceAction("Reading verified actions aloud.");
+    window.speechSynthesis.speak(utterance);
+  };
+
   const copyFormattedBrief = async () => {
     const d = result.dispatchForm;
     const lines = [
@@ -161,9 +223,10 @@ export function ActionBridgeWorkspace({ result }: ActionBridgeWorkspaceProps) {
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
       setCopiedBrief(true);
+      announceAction("Formatted dispatch brief copied to clipboard.");
       setTimeout(() => setCopiedBrief(false), 2200);
     } catch {
-      // Fallback ignored if clipboard blocked
+      announceAction("Unable to copy brief automatically.");
     }
   };
 
@@ -177,9 +240,11 @@ export function ActionBridgeWorkspace({ result }: ActionBridgeWorkspaceProps) {
     a.download = `${result.incidentId.toLowerCase()}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    announceAction(`Exported ${result.incidentId.toLowerCase()}.json.`);
   };
 
   const handlePrint = () => {
+    announceAction("Opening print dialog for action sheet.");
     window.print();
   };
 
@@ -220,19 +285,46 @@ export function ActionBridgeWorkspace({ result }: ActionBridgeWorkspaceProps) {
               {result.executiveSummary}
             </p>
 
-            {/* Detected Modality Pills */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[11px] font-medium text-slate-400">
-                Fused Inputs:
-              </span>
-              {result.detectedInputs.map((modality) => (
-                <span
-                  key={modality}
-                  className="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-cyan-200"
-                >
-                  {modality}
+            {/* Detected Modality Pills + Read Aloud */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-slate-400">
+                  Fused Inputs:
                 </span>
-              ))}
+                {result.detectedInputs.map((modality) => (
+                  <span
+                    key={modality}
+                    className="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-cyan-200"
+                  >
+                    {modality}
+                  </span>
+                ))}
+              </div>
+
+              {speechSupported && (
+                <button
+                  type="button"
+                  onClick={toggleReadAloud}
+                  aria-pressed={isSpeaking}
+                  className={`no-print inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-cyan-400 motion-reduce:transition-none ${
+                    isSpeaking
+                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-100"
+                      : "border-slate-700 bg-slate-900/90 text-slate-200 hover:border-cyan-400/50 hover:text-white"
+                  }`}
+                >
+                  {isSpeaking ? (
+                    <>
+                      <VolumeX className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                      <span>Stop Reading</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                      <span>Read Actions Aloud</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </div>
 
@@ -664,6 +756,14 @@ export function ActionBridgeWorkspace({ result }: ActionBridgeWorkspaceProps) {
               Print Action Sheet
             </button>
           </div>
+
+          <p
+            role="status"
+            aria-live="polite"
+            className="no-print min-h-[1rem] text-xs font-medium text-emerald-300"
+          >
+            {actionStatusMsg ?? ""}
+          </p>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">

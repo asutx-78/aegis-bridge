@@ -407,6 +407,9 @@ export function ChaosInputDock({
               Unstructured Text / Notes / SMS Dump
             </label>
             <div className="flex items-center gap-2">
+              <span className="hidden rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono-telemetry text-[10px] text-slate-400 sm:inline-block">
+                Ctrl+Enter
+              </span>
               <span className="font-mono-telemetry text-[11px] text-slate-400">
                 {textInput.length.toLocaleString()} / 12,000
               </span>
@@ -433,6 +436,20 @@ export function ChaosInputDock({
             onChange={(e) => {
               setTextInput(e.target.value);
               if (errorMessage) onClearError();
+            }}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                if (hasAnyInput && !isLoading) {
+                  onSubmit({
+                    textInput: textInput.trim(),
+                    locationQuery: locationQuery.trim(),
+                    includeLiveWeather,
+                    scenarioHint,
+                    mediaFile: activeMediaFile,
+                  });
+                }
+              }
             }}
             placeholder="Paste chaotic messages, symptoms, medication labels, hazard reports, or care notes..."
             className="w-full rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"

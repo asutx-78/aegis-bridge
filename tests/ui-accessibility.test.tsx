@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ActionBridgeWorkspace } from "@/components/ActionBridgeWorkspace";
 import { ChaosInputDock } from "@/components/ChaosInputDock";
+import { EmptyStateHero } from "@/components/EmptyStateHero";
 import { HeaderBar } from "@/components/HeaderBar";
+import { PipelineVisualizer } from "@/components/PipelineVisualizer";
 import { UrgencyGauge } from "@/components/UrgencyGauge";
 import type { LifeBridgeOutput } from "@/lib/schemas";
 
@@ -191,5 +193,186 @@ describe("UI Accessibility & Interaction", () => {
     });
     fireEvent.click(dispatchTab);
     expect(screen.getByText("Emergency Clinical Intake")).toBeInTheDocument();
+  });
+
+  it("EmptyStateHero and PipelineVisualizer render accessible status steps", () => {
+    render(<EmptyStateHero />);
+    expect(
+      screen.getByText(/turn multimodal chaos into/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/drop messy reality/i)).toBeInTheDocument();
+
+    vi.useFakeTimers();
+    try {
+      render(<PipelineVisualizer />);
+      const status = screen.getByRole("status");
+      expect(status).toHaveTextContent(/stage 1 of 4/i);
+
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(status).toHaveTextContent(/stage 2 of 4/i);
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(status).toHaveTextContent(/stage 3 of 4/i);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ChaosInputDock supports Ctrl+Enter submit, clear button, weather preview, and invalid file alert", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:mock-url");
+    URL.revokeObjectURL = vi.fn();
+    const onSubmit = vi.fn();
+    const onClearError = vi.fn();
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          found: true,
+          liveContext: {
+            locationName: "Seattle, Washington, United States",
+            temperatureC: 15,
+            windKph: 18,
+            weatherSummary: "Moderate rain",
+            hazardLevel: "ADVISORY",
+            fetchedAt: "2026-12-09T01:00:00.000Z",
+          },
+        }),
+        { status: 200 }
+      )
+    );
+
+    render(
+      <ChaosInputDock
+        isLoading={false}
+        errorMessage={null}
+        onSubmit={onSubmit}
+        onClearError={onClearError}
+      />
+    );
+
+    const textarea = screen.getByLabelText(/unstructured text/i);
+    fireEvent.change(textarea, { target: { value: "Flooding on 4th Ave" } });
+
+    // Ctrl+Enter submits directly
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    // Clear button resets text
+    const clearBtn = screen.getByRole("button", { name: /clear/i });
+    fireEvent.click(clearBtn);
+    expect(textarea).toHaveValue("");
+
+    // Weather preview fetch
+    const locInput = screen.getByPlaceholderText(/city or area/i);
+    fireEvent.change(locInput, { target: { value: "Seattle" } });
+    fireEvent.click(screen.getByRole("button", { name: /fetch preview/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/ADVISORY/i)).toBeInTheDocument();
+    });
+
+    // Oversized image triggers assertive alert
+    const imageInput = screen.getByLabelText(/upload image file/i);
+    const bigFile = new File(
+      [new Uint8Array(4 * 1024 * 1024 + 100)],
+      "huge.png",
+      { type: "image/png" }
+    );
+    fireEvent.change(imageInput, { target: { files: [bigFile] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/exceeds 4 MB/i);
+
+    // Valid image + remove button
+    const validPng = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+      "rx.png",
+      { type: "image/png" }
+    );
+    fireEvent.change(imageInput, { target: { files: [validPng] } });
+    expect(screen.getByText("rx.png")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /remove attached image/i })
+    );
+    expect(screen.queryByText("rx.png")).not.toBeInTheDocument();
+
+    // Valid audio upload + remove button
+    const audioInput = screen.getByLabelText(/upload audio file/i);
+    const validWav = new File(
+      [new Uint8Array([0x52, 0x49, 0x46, 0x46])],
+      "voice.wav",
+      { type: "audio/wav" }
+    );
+    fireEvent.change(audioInput, { target: { files: [validWav] } });
+    expect(screen.getByText(/voice\.wav/i)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /remove attached audio/i })
+    );
+    expect(screen.queryByText(/voice\.wav/i)).not.toBeInTheDocument();
+
+    // Scenario hint radio + live weather switch + unsupported mic alert
+    const medicalRadio = screen.getByRole("radio", { name: "Medical" });
+    fireEvent.click(medicalRadio);
+    expect(medicalRadio).toHaveAttribute("aria-checked", "true");
+
+    const weatherSwitch = screen.getByRole("switch", {
+      name: /include live weather context/i,
+    });
+    expect(weatherSwitch).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(weatherSwitch);
+    expect(weatherSwitch).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: /record voice/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /voice recording is not supported/i
+    );
+  });
+
+  it("ActionBridgeWorkspace supports Copy Brief, Export JSON, Print, and Read Actions Aloud", async () => {
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    const printMock = vi.spyOn(window, "print").mockImplementation(() => {});
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText: writeTextMock } });
+    Object.assign(window, {
+      speechSynthesis: { speak: speakMock, cancel: cancelMock },
+      SpeechSynthesisUtterance: class MockUtterance {
+        text: string;
+        rate = 1;
+        onend: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      },
+    });
+    URL.createObjectURL = vi.fn(() => "blob:mock-url");
+    URL.revokeObjectURL = vi.fn();
+
+    render(<ActionBridgeWorkspace result={MOCK_RESULT} />);
+
+    // Read Aloud toggle
+    const readBtn = screen.getByRole("button", { name: /read actions aloud/i });
+    expect(readBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(readBtn);
+    expect(speakMock).toHaveBeenCalledTimes(1);
+    expect(readBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(readBtn);
+    expect(cancelMock).toHaveBeenCalled();
+
+    // Switch to Dispatch tab with ArrowLeft from Checklist tab
+    const checklistTab = screen.getByRole("tab", { name: /action checklist/i });
+    fireEvent.keyDown(checklistTab, { key: "ArrowLeft" });
+    expect(screen.getByText("Emergency Clinical Intake")).toBeInTheDocument();
+
+    // Copy Brief, Export JSON, Print
+    fireEvent.click(screen.getByRole("button", { name: /copy formatted brief/i }));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(screen.getByRole("button", { name: /export json/i }));
+    fireEvent.click(screen.getByRole("button", { name: /print action sheet/i }));
+    expect(printMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AiServiceError,
+  extractJsonObject,
   runLifeBridgePipeline,
   type GeminiClientLike,
 } from "@/lib/gemini-service";
@@ -116,6 +117,21 @@ describe("runLifeBridgePipeline", () => {
     );
 
     expect(generateContent).toHaveBeenCalledTimes(2);
+
+    const stage1Call = generateContent.mock.calls[0]?.[0] as {
+      config?: Record<string, unknown>;
+    };
+    expect(stage1Call.config?.responseMimeType).toBe("application/json");
+    expect(stage1Call.config?.responseSchema).toBeDefined();
+    expect(stage1Call.config?.tools).toBeUndefined();
+
+    const stage2Call = generateContent.mock.calls[1]?.[0] as {
+      config?: Record<string, unknown>;
+    };
+    expect(stage2Call.config?.tools).toEqual([{ googleSearch: {} }]);
+    expect(stage2Call.config?.responseMimeType).toBeUndefined();
+    expect(stage2Call.config?.responseSchema).toBeUndefined();
+
     expect(result.verification.status).toBe("VERIFIED");
     expect(result.verification.groundedSources).toEqual([
       {
@@ -149,6 +165,36 @@ describe("runLifeBridgePipeline", () => {
     expect(result.verification.status).toBe("NEEDS_HUMAN_REVIEW");
     expect(result.verification.safetyFlags.length).toBeGreaterThan(0);
     expect(() => LifeBridgeOutputSchema.parse(result)).not.toThrow();
+  });
+
+  it("downgrades VERIFIED to VERIFIED_WITH_CAUTIONS when safetyFlags are present", async () => {
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: JSON.stringify(VALID_STAGE1_JSON) })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          ...VALID_STAGE2_JSON,
+          status: "VERIFIED",
+          safetyFlags: ["Verify Warfarin dosage on bottle."],
+        }),
+      });
+
+    const result = await runLifeBridgePipeline(
+      { textInput: "Mom dizzy", scenarioHint: "MEDICAL" },
+      { client: { models: { generateContent } } }
+    );
+    expect(result.verification.status).toBe("VERIFIED_WITH_CAUTIONS");
+  });
+
+  it("extractJsonObject handles plain JSON, markdown fences, prose-wrapped JSON, and invalid strings", () => {
+    expect(extractJsonObject('{"ok":true}')).toEqual({ ok: true });
+    expect(extractJsonObject('```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(
+      extractJsonObject('Here is the audit result:\n{"status":"VERIFIED"}\nDone.')
+    ).toEqual({ status: "VERIFIED" });
+    expect(() => extractJsonObject("no json here")).toThrow(
+      /unable to parse json/i
+    );
   });
 
   it("retries once on transient 429/503 error and throws AiServiceError without leaking secrets on permanent failure", async () => {

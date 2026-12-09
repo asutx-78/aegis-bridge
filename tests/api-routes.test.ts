@@ -242,5 +242,35 @@ describe("API routes", () => {
     expect(multipartRes.status).toBe(200);
     const multipartBody = await multipartRes.json();
     expect(() => LifeBridgeOutputSchema.parse(multipartBody)).not.toThrow();
+    expect(multipartRes.headers.get("X-Request-ID")).toBeTruthy();
+  });
+
+  it("POST /api/analyze returns 415 for unsupported Content-Type and 502/503 on AiServiceError", async () => {
+    const badTypeReq = new NextRequest("http://localhost:3000/api/analyze", {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain",
+        "x-forwarded-for": "198.51.100.7",
+      },
+      body: "raw text",
+    });
+    const badTypeRes = await postAnalyze(badTypeReq);
+    expect(badTypeRes.status).toBe(415);
+    expect(badTypeRes.headers.get("X-Request-ID")).toBeTruthy();
+
+    vi.spyOn(geminiService, "runLifeBridgePipeline").mockRejectedValueOnce(
+      new geminiService.AiServiceError("AI service unavailable", 503)
+    );
+    const aiErrReq = new NextRequest("http://localhost:3000/api/analyze", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-forwarded-for": "198.51.100.8",
+      },
+      body: JSON.stringify({ textInput: "Emergency test" }),
+    });
+    const aiErrRes = await postAnalyze(aiErrReq);
+    expect(aiErrRes.status).toBe(503);
+    expect(aiErrRes.headers.get("X-Request-ID")).toBeTruthy();
   });
 });
