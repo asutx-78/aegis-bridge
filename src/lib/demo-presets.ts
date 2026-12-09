@@ -1,0 +1,51 @@
+import type { ScenarioHint } from "./schemas";
+
+export interface DemoPreset {
+  id: string;
+  title: string;
+  badge: string;
+  description: string;
+  scenarioHint: ScenarioHint;
+  locationQuery: string;
+  includeLiveWeather: boolean;
+  textInput: string;
+}
+
+export const DEMO_PRESETS: DemoPreset[] = [
+  {
+    id: "medical-polypharmacy",
+    title: "Medical Polypharmacy Chaos",
+    badge: "MEDICAL",
+    description:
+      "Caretaker text dump mixing handwritten med notes, low blood sugar, dizziness, and conflicting pills.",
+    scenarioHint: "MEDICAL",
+    locationQuery: "",
+    includeLiveWeather: false,
+    textInput:
+      "URGENT pls help mom (74yo, diabetic + afib) is super dizzy & sweating!! She might have taken TWO morning doses by mistake?? Note on fridge says: 'Metformin 500mg, Glipizide 5mg, Warfarin 2.5mg (or 5mg? smudged), Aspirin 81mg'. Glucometer just read 54 mg/dL 10 mins ago. She's slurring slightly when asked her name. No epi-pen, neighbors not answering. What do I give her first? Should I give aspirin too??",
+  },
+  {
+    id: "disaster-flash-flood",
+    title: "Flash-Flood & Power Outage",
+    badge: "DISASTER",
+    description:
+      "Fragmented SMS + voice transcript of rising floodwater, trapped senior, and downed power line.",
+    scenarioHint: "DISASTER",
+    locationQuery: "Bhubaneswar",
+    includeLiveWeather: true,
+    textInput:
+      "[SMS 21:42] water already knee deep in ground floor Lane 4 Saheed Nagar!! transformer sparked & wire hanging near metal gate. [Voice note] Mrs. Das (81, uses oxygen concentrator) is stuck on 1st floor, battery backup beeping ~20 mins left. Roads to Capital Hospital look flooded, 108 line busy twice. Need rescue boat + insulated power crew ASAP!",
+  },
+  {
+    id: "civic-hazmat-leak",
+    title: "Civic Road & Hazmat Leak",
+    badge: "CIVIC",
+    description:
+      "Disorganized commuter report of a chemical tanker leak near a school intersection with wind concerns.",
+    scenarioHint: "CIVIC",
+    locationQuery: "Seattle",
+    includeLiveWeather: true,
+    textInput:
+      "Huge tanker truck jackknifed at 4th & Pine right by Lincoln Elementary dismissal! White-yellowish vapor/fumes leaking from rear valve, smells sharp like chlorine or ammonia. 3 crossing guards + kids coughing and eyes burning. Traffic completely gridlocked so fire trucks might be blocked from the south. Which way is the wind blowing fumes? Should school shelter in place or evacuate?",
+  },
+];
