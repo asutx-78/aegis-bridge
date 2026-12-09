@@ -302,4 +302,32 @@ describe("API routes", () => {
     const aiErrBody = (await aiErrRes.json()) as { reason?: string };
     expect(aiErrBody.reason).toBe("QUOTA_EXCEEDED");
   });
+
+  it("POST /api/analyze continues with liveContext: null when weather lookup fails or times out", async () => {
+    vi.spyOn(
+      liveContextModule,
+      "fetchLiveWeatherContext"
+    ).mockRejectedValueOnce(new Error("Open-Meteo timeout"));
+    vi.spyOn(geminiService, "runLifeBridgePipeline").mockResolvedValueOnce(
+      MOCK_OUTPUT
+    );
+
+    const req = new NextRequest("http://localhost:3000/api/analyze", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-forwarded-for": "198.51.100.10",
+      },
+      body: JSON.stringify({
+        textInput: "Flooding in Bhubaneswar",
+        locationQuery: "Bhubaneswar",
+        includeLiveWeather: true,
+      }),
+    });
+
+    const res = await postAnalyze(req);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { liveContext: unknown };
+    expect(body.liveContext).toBeNull();
+  });
 });

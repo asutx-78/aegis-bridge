@@ -72,12 +72,25 @@ describe("security utilities", () => {
         "note.webm",
         { type: "audio/webm;codecs=opus" }
       );
+      const mp4AudioFile = new File(
+        [
+          new Uint8Array([
+            0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41,
+            0x20,
+          ]),
+        ],
+        "note.m4a",
+        { type: "audio/mp4;codecs=mp4a.40.2" }
+      );
 
       expect((await validateUploadedFile(jpegFile)).mimeType).toBe("image/jpeg");
       expect((await validateUploadedFile(pngFile)).mimeType).toBe("image/png");
       expect((await validateUploadedFile(webpFile)).mimeType).toBe("image/webp");
       expect((await validateUploadedFile(wavFile)).mimeType).toBe("audio/wav");
       expect((await validateUploadedFile(webmFile)).mimeType).toBe("audio/webm");
+      expect((await validateUploadedFile(mp4AudioFile)).mimeType).toBe(
+        "audio/mp4"
+      );
     });
 
     it("rejects files exceeding 4 MB with HTTP 413", async () => {

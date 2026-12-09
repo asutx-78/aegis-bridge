@@ -148,10 +148,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       media: mediaMeta,
     });
 
-    const liveContext =
-      parsedInput.includeLiveWeather && parsedInput.locationQuery
-        ? await fetchLiveWeatherContext(parsedInput.locationQuery)
-        : null;
+    let liveContext = null;
+    if (parsedInput.includeLiveWeather && parsedInput.locationQuery) {
+      try {
+        liveContext = await fetchLiveWeatherContext(parsedInput.locationQuery);
+      } catch {
+        liveContext = null;
+      }
+    }
 
     const result = await runLifeBridgePipeline({
       textInput: parsedInput.textInput,

@@ -48,7 +48,7 @@ export function HeaderBar() {
   };
 
   return (
-    <header className="no-print sticky top-0 z-40 border-b border-slate-800/80 bg-[#070B12]/90 backdrop-blur-md">
+    <header className="no-print relative z-30 border-b border-slate-800/80 bg-[#070B12]/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <div className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-300">

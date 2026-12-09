@@ -35,6 +35,7 @@ export default function HomePage() {
     analyzeAbortRef.current?.abort();
     const controller = new AbortController();
     analyzeAbortRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 65_000);
 
     setIsLoading(true);
     setErrorMessage(null);
@@ -120,6 +121,7 @@ export default function HomePage() {
         "Unable to reach AegisBridge verification service. Check your connection and try again."
       );
     } finally {
+      clearTimeout(timeoutId);
       if (analyzeAbortRef.current === controller) {
         setIsLoading(false);
       }

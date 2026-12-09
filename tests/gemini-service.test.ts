@@ -137,7 +137,7 @@ describe("runLifeBridgePipeline", () => {
     };
     expect(stage1Call.config?.responseMimeType).toBe("application/json");
     expect(stage1Call.config?.responseSchema).toBeDefined();
-    expect(stage1Call.config?.maxOutputTokens).toBe(1200);
+    expect(stage1Call.config?.maxOutputTokens).toBe(2048);
     expect(stage1Call.config?.temperature).toBe(0.1);
     expect(stage1Call.config?.tools).toBeUndefined();
 
@@ -145,7 +145,7 @@ describe("runLifeBridgePipeline", () => {
       config?: Record<string, unknown>;
     };
     expect(stage2Call.config?.tools).toEqual([{ googleSearch: {} }]);
-    expect(stage2Call.config?.maxOutputTokens).toBe(600);
+    expect(stage2Call.config?.maxOutputTokens).toBe(1024);
     expect(stage2Call.config?.temperature).toBe(0.1);
     expect(stage2Call.config?.responseMimeType).toBeUndefined();
     expect(stage2Call.config?.responseSchema).toBeUndefined();
@@ -345,5 +345,47 @@ describe("runLifeBridgePipeline", () => {
     expect(result.verification.safetyFlags).toContain(
       "Automated search verification timed out; verify critical steps with a human responder before acting."
     );
+  });
+
+  it("retries Stage 2 without googleSearch tool when tool call errors and normalizes response fields", async () => {
+    const toolErr = Object.assign(new Error("400 Tool unsupported"), {
+      status: 400,
+    });
+
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: JSON.stringify(VALID_STAGE1_JSON) })
+      .mockRejectedValueOnce(toolErr)
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          status: "verified",
+          confidenceScore: "91",
+          verificationSummary: "Audit passed without search tool.",
+          claimChecks: [
+            {
+              claim: "54 mg/dL is severe hypoglycemia",
+              verdict: "supported",
+              note: "Confirmed.",
+            },
+          ],
+        }),
+      });
+
+    const result = await runLifeBridgePipeline(
+      { textInput: "Mom dizzy, sugar 54 mg/dL.", scenarioHint: "MEDICAL" },
+      { client: { models: { generateContent } } }
+    );
+
+    expect(generateContent).toHaveBeenCalledTimes(3);
+    const fallbackStage2Call = generateContent.mock.calls[2]?.[0] as {
+      config?: Record<string, unknown>;
+    };
+    expect(fallbackStage2Call.config?.tools).toBeUndefined();
+    expect(fallbackStage2Call.config?.responseMimeType).toBe(
+      "application/json"
+    );
+    expect(result.verification.status).toBe("VERIFIED");
+    expect(result.verification.confidenceScore).toBe(91);
+    expect(result.verification.claimChecks[0]?.verdict).toBe("SUPPORTED");
   });
 });

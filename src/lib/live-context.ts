@@ -1,6 +1,6 @@
 import type { HazardLevel, LiveContext } from "./schemas";
 
-const OPEN_METEO_TIMEOUT_MS = 3500;
+const OPEN_METEO_TIMEOUT_MS = 4000;
 const LIVE_CONTEXT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const LIVE_CONTEXT_CACHE_MAX_ENTRIES = 100;
 
